@@ -1,0 +1,4 @@
+boto3>=1.35,<2
+pyarrow>=18,<25
+requests>=2.32,<3
+python-dotenv>=1,<2
