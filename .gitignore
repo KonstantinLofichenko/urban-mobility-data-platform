@@ -1,0 +1,49 @@
+# Local environment files; only the example may be committed.
+.env
+.env.*
+!.env.example
+
+# Local datasets, downloads, and generated ingestion artifacts.
+/data/
+/datasets/
+*.parquet
+*.arrow
+*.feather
+*.part
+
+# Credentials and private keys.
+.aws/
+credentials
+credentials.*
+secrets/
+secrets.*
+*.pem
+*.key
+
+# Python environments and generated caches.
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Generated output and local tooling files.
+/build/
+/dist/
+/output/
+/outputs/
+/logs/
+*.log
+.DS_Store
+
+# Jupyter notebooks
+.ipynb_checkpoints/
+
+# Local IDE settings
+.idea/
+.vscode/
