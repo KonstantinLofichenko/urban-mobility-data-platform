@@ -1,0 +1,26 @@
+
+version: 2
+
+models:
+  - name: fct_yellow_taxi_trips
+    description: >
+      Silver-layer NYC yellow taxi trips with derived
+      metrics, provenance, and data-quality flags.
+
+    columns:
+      - name: trip_row_id
+        description: Unique identifier derived from source file and row number.
+        data_tests:
+          - unique
+          - not_null
+
+      - name: source_month
+        description: Logical reporting month from the dataset manifest.
+        data_tests:
+          - not_null
+
+      - name: trip_duration_seconds
+        description: Trip duration calculated with microsecond precision.
+
+      - name: average_speed_mph
+        description: Average trip speed, NULL when not calculable.

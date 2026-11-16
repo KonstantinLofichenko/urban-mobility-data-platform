@@ -1,0 +1,18 @@
+name: urban_mobility
+version: '0.1.0'
+config-version: 2
+require-dbt-version: [">=1.11.0", "<1.12.0"]
+
+profile: urban_mobility
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+seed-paths: ["seeds"]
+snapshot-paths: ["snapshots"]
+test-paths: ["tests"]
+
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+flags:
+  send_anonymous_usage_stats: false

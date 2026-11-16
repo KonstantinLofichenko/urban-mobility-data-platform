@@ -1,0 +1,18 @@
+# Copy to an ignored profiles.yml; supply secrets through environment variables.
+urban_mobility:
+  target: dev
+  outputs:
+    dev:
+      type: clickhouse
+      driver: http
+      host: "{{ env_var('CLICKHOUSE_HOST', '127.0.0.1') }}"
+      port: "{{ env_var('CLICKHOUSE_PORT', '8123') | int }}"
+      user: "{{ env_var('CLICKHOUSE_USER') }}"
+      password: "{{ env_var('DBT_ENV_SECRET_CLICKHOUSE_PASSWORD') }}"
+      # Future model destination; never default to the M1.2 raw database.
+      schema: "{{ env_var('CLICKHOUSE_DBT_SCHEMA', 'mobility_dbt') }}"
+      secure: "{{ env_var('CLICKHOUSE_SECURE', 'false') | lower == 'true' }}"
+      verify: true
+      threads: 1
+      connect_timeout: 10
+      send_receive_timeout: 300

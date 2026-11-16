@@ -51,3 +51,11 @@ htmlcov/
 
 # Backups
 data/backups/
+
+# dbt local connection profiles and generated artifacts.
+profiles.yml
+profiles.yaml
+/dbt/target/
+/dbt/logs/
+/dbt/dbt_packages/
+/dbt/.user.yml

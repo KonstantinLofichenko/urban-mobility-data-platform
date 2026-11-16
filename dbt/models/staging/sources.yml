@@ -1,0 +1,23 @@
+version: 2
+
+sources:
+  - name: mobility
+    description: >
+      Existing M1.2 published raw data. Managed by the publication coordinator,
+      not by dbt. Reporting month is independent of pickup timestamps.
+    schema: mobility
+    tables:
+      - name: yellow_taxi_raw
+        identifier: yellow_taxi_raw
+        description: >
+          Verified Yellow Taxi source values with deterministic source identifiers
+          and an explicit reporting-month partition. This declaration creates no table.
+        columns:
+          - name: source_file_id
+            description: SHA-256 of the unchanged original Parquet bytes.
+          - name: source_row_number
+            description: Original zero-based row ordinal within the source file.
+          - name: trip_row_id
+            description: Deterministic source_file_id and ordinal joined by a colon.
+          - name: source_month
+            description: Explicit reporting month assigned by the dataset manifest.
