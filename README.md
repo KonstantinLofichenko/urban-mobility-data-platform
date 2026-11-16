@@ -1,5 +1,19 @@
 # Urban Mobility Data Platform — Milestone 1 starter
 
+M1.2 implements verified Bronze-to-ClickHouse ingestion, controlled partitioned-table
+migration, recoverable versioned publication, and console logging. See the
+[current publication and recovery runbook](docs/m1.2-publication.md),
+[legacy staging instructions](docs/m1.2-ingestion.md), and
+[acceptance evidence and remaining live checks](docs/m1.2-acceptance-review.md).
+The starter commands below are a separate legacy workflow;
+`src/m1.py load` is not the M1.2 ingestion path.
+
+ClickHouse backups use the local `backups` disk configured in
+`infra/clickhouse/config.d/backups.xml` and the Compose mount
+`./data/backups/clickhouse:/backups`. Backup contents and all local coordinator
+state under `data/` are excluded from Git. Mount configuration alone does not
+create a backup or establish that a restore has been tested.
+
 Experimental, **not yet run on the target Mac**. January 2024 NYC TLC Yellow Taxi records, stored as immutable raw Parquet in MinIO and loaded to local ClickHouse with deterministic technical IDs.
 
 ## Requirements

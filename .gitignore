@@ -31,6 +31,7 @@ __pycache__/
 .coverage
 htmlcov/
 *.egg-info/
+.venv-*/
 
 # Generated output and local tooling files.
 /build/
@@ -47,3 +48,6 @@ htmlcov/
 # Local IDE settings
 .idea/
 .vscode/
+
+# Backups
+data/backups/

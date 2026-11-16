@@ -22,6 +22,8 @@ services:
       - '127.0.0.1:9009:9000'
     volumes:
       - clickhouse_data:/var/lib/clickhouse
+      - ./data/backups/clickhouse:/backups
+      - ./infra/clickhouse/config.d/backups.xml:/etc/clickhouse-server/config.d/backups.xml:ro
 volumes:
   minio_data:
   clickhouse_data:
