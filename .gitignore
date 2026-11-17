@@ -59,3 +59,12 @@ profiles.yaml
 /dbt/logs/
 /dbt/dbt_packages/
 /dbt/.user.yml
+
+# Local metadata MCP environment and publication coordinators.
+.venv-mcp/
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm

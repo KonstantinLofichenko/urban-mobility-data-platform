@@ -16,6 +16,9 @@ create a backup or establish that a restore has been tested.
 
 Experimental, **not yet run on the target Mac**. January 2024 NYC TLC Yellow Taxi records, stored as immutable raw Parquet in MinIO and loaded to local ClickHouse with deterministic technical IDs.
 
+Metadata access from Codex and ChatGPT desktop is documented in the
+[ClickHouse MCP integration guide](docs/clickhouse-mcp.md).
+
 ## Requirements
 
 - Apple Silicon Mac with Docker Desktop and Python 3.11+

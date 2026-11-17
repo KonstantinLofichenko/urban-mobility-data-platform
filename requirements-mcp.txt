@@ -1,0 +1,3 @@
+# Separate from ingestion/dbt environments. Known working MCP 2.x API.
+mcp==2.3.0
+clickhouse-connect==1.13.0
