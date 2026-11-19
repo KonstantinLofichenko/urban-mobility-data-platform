@@ -59,7 +59,7 @@ def initialize():
             os.close(fd)
 
 
-def connect():
+def connect(*, readonly=False):
     from src.ingest_yellow_taxi import IngestionError
     db = None
     try:
@@ -69,7 +69,7 @@ def connect():
         info = ledger.stat()
         if binding != {'device': info.st_dev, 'inode': info.st_ino}:
             raise ValueError('ledger file replaced')
-        db = sqlite3.connect(ledger.as_uri() + '?mode=rw', uri=True)
+        db = sqlite3.connect(ledger.as_uri() + ('?mode=ro' if readonly else '?mode=rw'), uri=True)
         if db.execute('PRAGMA integrity_check').fetchall() != [('ok',)]:
             raise ValueError('ledger corruption')
         if db.execute('SELECT token FROM identity').fetchall() != [(expected,)]:

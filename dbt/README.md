@@ -3,13 +3,23 @@
 The implemented pipeline is `stg_yellow_taxi` → `int_yellow_taxi_quality` →
 `fct_yellow_taxi_trips`, sourced from M1.2's existing
 `mobility.yellow_taxi_raw`. Staging and intermediate are views; Silver is a
-MergeTree table. Anomalies remain present and receive quality flags.
+monthly incremental MergeTree table using `insert_overwrite`. Anomalies remain
+present and receive quality flags. Initial creation and incremental runs require
+a validated `processing_month` supplied by the
+[guarded launcher](../docs/m1.4-silver-safeguards.md); full refresh is disabled.
+The launcher checks the existing Raw ledger/nonempty partition before dbt and
+validates Silver afterward. Direct main-model runs require its per-run marker. The code change alone
+does not authorize a live run: follow the
+[M1.4 shadow migration and monthly runbook](../docs/m1.4-incremental-silver.md).
 
 See [pipeline and field definitions](../docs/m1.3-silver-layer.md) and the
 [acceptance review](../docs/m1.3-acceptance-review.md) for exact metric/flag
 semantics, observed test results, reconciliation and limitations. M1.2 ingestion
 and publication remain separate. This documentation review did not build models
 or change raw data.
+
+See the [M1.4 final acceptance and cleanup record](../docs/m1.4-closeout.md)
+for the verified guarded live run and final Git scope.
 
 ## Layout
 
@@ -130,7 +140,8 @@ The full existing suite is:
 
 It runs three schema tests and seven singular SQL tests against existing
 relations; it does not refresh models. Source and Silver must already exist.
-No hooks or persisted failure tables are configured. See the acceptance review
+No hooks or persisted failure tables are configured. Global reconciliation requires
+all upstream months in Silver. See the acceptance review
 for all checks and their coverage limits.
 
 `dbt run` and `dbt build` with the same project/profile arguments execute model

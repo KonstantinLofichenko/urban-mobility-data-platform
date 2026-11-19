@@ -152,10 +152,14 @@ def transport_batch(batch: pa.RecordBatch) -> pa.RecordBatch:
 
 
 class ClickHouse:
-    def __init__(self) -> None:
-        self.url = os.getenv("CLICKHOUSE_URL", "http://127.0.0.1:8123/")
+    def __init__(self, *, url=None, username=None, password=None, verify=True) -> None:
+        self.url = url or os.getenv("CLICKHOUSE_URL", "http://127.0.0.1:8123/")
         self.session = requests.Session()
-        self.session.auth = (os.environ["CLICKHOUSE_USER"], os.environ["CLICKHOUSE_PASSWORD"])
+        self.session.auth = (
+            username if username is not None else os.environ["CLICKHOUSE_USER"],
+            password if password is not None else os.environ["CLICKHOUSE_PASSWORD"],
+        )
+        self.session.verify = verify
 
     def execute(self, sql: str, data: bytes = b"", *, query_id=None) -> bytes:
         # No automatic retries: a timed-out insert may already have succeeded.
