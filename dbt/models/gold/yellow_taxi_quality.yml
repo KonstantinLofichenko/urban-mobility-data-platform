@@ -1,0 +1,62 @@
+version: 2
+models:
+- name: agg_yellow_taxi_quality_daily
+  description: All Silver source trips; original pickup dates retained.
+  data_tests:
+  - m15_unique_grain:
+      arguments:
+        columns:
+        - source_month
+        - pickup_date
+  - m15_quality_identity
+  - m15_quality_reconciliation:
+      arguments:
+        kind: daily
+  columns:
+  - name: source_month
+    data_tests:
+    - not_null
+  - name: pickup_date
+    data_tests:
+    - not_null
+  - name: total_trips
+    data_tests:
+    - not_null
+  - name: valid_trips
+    data_tests:
+    - not_null
+  - name: excluded_trips
+    data_tests:
+    - not_null
+- name: agg_yellow_taxi_quality_reasons
+  description: 'Monthly overlapping flag counts. Denominators repeat per reason: never
+    sum across reasons.'
+  data_tests:
+  - m15_unique_grain:
+      arguments:
+        columns:
+        - source_month
+        - quality_reason
+  - m15_quality_identity
+  - m15_quality_reconciliation:
+      arguments:
+        kind: reasons
+  columns:
+  - name: source_month
+    data_tests:
+    - not_null
+  - name: quality_reason
+    data_tests:
+    - not_null
+  - name: issue_trip_count
+    data_tests:
+    - not_null
+  - name: total_trips
+    data_tests:
+    - not_null
+  - name: valid_trips
+    data_tests:
+    - not_null
+  - name: excluded_trips
+    data_tests:
+    - not_null

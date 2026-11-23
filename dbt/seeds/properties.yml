@@ -1,0 +1,16 @@
+version: 2
+
+seeds:
+  - name: taxi_zone_lookup
+    description: "Official NYC TLC taxi zone lookup table"
+    config:
+      column_types:
+        LocationID: UInt16
+        Borough: String
+        Zone: String
+        service_zone: String
+    columns:
+      - name: LocationID
+        data_tests:
+          - not_null
+          - unique

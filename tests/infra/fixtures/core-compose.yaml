@@ -1,0 +1,29 @@
+services:
+  minio:
+    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
+    command: server /data --console-address ':9001'
+    environment:
+      MINIO_ROOT_USER: ${MINIO_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD}
+    ports:
+      - '127.0.0.1:9000:9000'
+      - '127.0.0.1:9001:9001'
+    volumes:
+      - minio_data:/data
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.8.36.3
+    environment:
+      CLICKHOUSE_DB: mobility
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: '1'
+    ports:
+      - '127.0.0.1:8123:8123'
+      - '127.0.0.1:9009:9000'
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+      - ./data/backups/clickhouse:/backups
+      - ./infra/clickhouse/config.d/backups.xml:/etc/clickhouse-server/config.d/backups.xml:ro
+volumes:
+  minio_data:
+  clickhouse_data:

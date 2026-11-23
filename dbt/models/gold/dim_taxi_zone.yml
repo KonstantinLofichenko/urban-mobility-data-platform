@@ -1,0 +1,30 @@
+
+version: 2
+
+models:
+  - name: dim_taxi_zone
+    description: >
+      NYC TLC taxi zone dimension.
+      Used for both pickup and drop-off location analysis.
+
+    columns:
+      - name: location_id
+        description: "Unique NYC TLC taxi zone identifier."
+        data_tests:
+          - not_null
+          - unique
+
+      - name: borough
+        description: "NYC borough or area name."
+        data_tests:
+          - not_null
+
+      - name: zone_name
+        description: "Taxi zone name."
+        data_tests:
+          - not_null
+
+      - name: service_zone
+        description: "NYC TLC service zone classification."
+        data_tests:
+          - not_null

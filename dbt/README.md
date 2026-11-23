@@ -1,4 +1,4 @@
-# M1.3 — dbt Silver layer
+# dbt Silver and Gold analytics
 
 The implemented pipeline is `stg_yellow_taxi` → `int_yellow_taxi_quality` →
 `fct_yellow_taxi_trips`, sourced from M1.2's existing
@@ -28,13 +28,13 @@ for the verified guarded live run and final Git scope.
 | `models/staging/` | Source definition and pass-through staging view |
 | `models/intermediate/` | Quality metrics and flags view |
 | `models/silver/` | Materialized Silver trips table |
-| `models/gold/` | Future analytical models |
+| `models/gold/` | Deployed zone dimension, business aggregates, presentation view and quality aggregates |
 | `macros/` | Reusable SQL/Jinja macros |
 | `seeds/` | Reviewed static reference data |
 | `snapshots/` | Future snapshot definitions |
 | `tests/` | Seven singular SQL data tests |
 
-Empty future-use directories retain `.gitkeep` so Git preserves their layout.
+Unused directories retain `.gitkeep` so Git preserves their layout.
 No `packages.yml` is needed: there are no external dbt macro packages.
 Python adapter dependencies belong in the repository's `requirements.txt`.
 
@@ -132,13 +132,13 @@ by this project.
 Successful parse/listing does not prove connectivity, permissions, source-table
 existence, or live schema compatibility.
 
-The full existing suite is:
+The Silver/reference data tests can be selected explicitly:
 
 ```sh
-.venv-dbt/bin/dbt test --project-dir dbt --profiles-dir dbt
+.venv-dbt/bin/dbt test --project-dir dbt --profiles-dir dbt --select stg_yellow_taxi int_yellow_taxi_quality fct_yellow_taxi_trips source:mobility.yellow_taxi_raw --indirect-selection cautious
 ```
 
-It runs three schema tests and seven singular SQL tests against existing
+This selection runs three schema tests and seven singular SQL tests against existing
 relations; it does not refresh models. Source and Silver must already exist.
 No hooks or persisted failure tables are configured. Global reconciliation requires
 all upstream months in Silver. See the acceptance review
@@ -155,3 +155,34 @@ review. `dbt deps` is unnecessary until packages are introduced.
 - [ClickHouse adapter installation](https://github.com/ClickHouse/dbt-clickhouse#installation)
 - [ClickHouse profile configuration and schema mapping](https://clickhouse.com/docs/integrations/dbt/features-and-configurations)
 - [dbt environment variables and secret redaction](https://docs.getdbt.com/reference/dbt-jinja-functions/env_var)
+
+
+## M1.5 Gold models
+
+Daily, hourly and pickup-zone aggregates plus a zone analytics view are defined
+in `models/gold/`. They use the existing ephemeral valid-trip policy and require
+an explicit `processing_month` for complete-month processing. January and February
+2024 are deployed with both monthly replays verified; see the
+[deployment acceptance](../docs/m1.5-gold-deployment-acceptance.md) and
+[KPI definitions and runbook](../docs/m1.5-gold.md) before selecting these models.
+Do not run a broad build or rebuild Silver as part of Gold processing.
+
+## M1.5 quality aggregates
+
+All-source daily quality and monthly overlapping reason counts are deployed for
+January/February 2024. See the [quality data contract and acceptance](../docs/m1.5-quality-analytics.md)
+for preflight guards, denominator rules, replay evidence and dashboard mappings.
+
+For milestone status, final validation and the scoped commit boundary, see the
+[M1.5 final review](../docs/m1.5-closeout.md). Future orchestration is deferred to
+M1.6; multi-model Gold updates are not transactional as a group.
+
+Final non-destructive M1.5 validation used a temporary profile with
+`check_exchange: false` and `custom_settings: {readonly: 2}`. This prevents the
+adapter's DDL capability probe and database writes. With that profile, select
+`taxi_zone_lookup dim_taxi_zone agg_yellow_taxi_daily agg_yellow_taxi_hourly
+agg_yellow_taxi_zone vw_yellow_taxi_zone_analytics agg_yellow_taxi_quality_daily
+agg_yellow_taxi_quality_reasons`, use `dbt test --indirect-selection eager`, and
+supply `--vars '{"processing_month":"2024-01-01"}'`, then February. Eager selection
+includes the multi-parent source/metric reconciliation tests; cautious selection
+of only the aggregates omits some of them. These are test commands, not model runs.

@@ -1,0 +1,207 @@
+version: 2
+models:
+- name: agg_yellow_taxi_daily
+  description: Valid-trip daily aggregates. Entire processing_month is rebuilt on initial and incremental
+    runs.
+  data_tests:
+  - m15_unique_grain:
+      arguments:
+        columns: &id001
+        - source_month
+        - pickup_date
+  - m15_trip_count_reconciliation
+  - m15_metric_reconciliation:
+      arguments:
+        grain: *id001
+        expressions:
+          source_month: source_month
+          pickup_date: toDate(tpep_pickup_datetime)
+  columns:
+  - name: source_month
+    description: Reporting month from the Raw publication, independent of timestamp anomalies.
+    data_tests:
+    - not_null
+  - name: pickup_date
+    description: UTC-labelled Silver pickup calendar date; no timezone conversion.
+    data_tests:
+    - not_null
+  - name: trip_count
+    description: Number of trips passing the unchanged shared valid-trip filter.
+    data_tests:
+    - not_null
+    - m15_nonnegative
+  - name: total_fare_amount
+    description: Sum of fare_amount in USD; fare only, not total revenue.
+  - name: total_revenue
+    description: Sum of total_amount in USD, including its existing components; not recomputed.
+  - name: total_trip_distance
+    description: Sum of trip_distance in miles.
+  - name: avg_fare_amount
+    description: Arithmetic mean fare_amount in USD per valid trip.
+  - name: avg_trip_distance
+    description: Arithmetic mean trip_distance in miles per valid trip.
+  - name: avg_trip_duration_seconds
+    description: Arithmetic mean Silver trip_duration_seconds; the shared filter excludes invalid durations.
+  - name: avg_speed_mph
+    description: Unweighted mean of non-null Silver average_speed_mph values, already rounded per trip;
+      not a distance/time ratio.
+  - name: speed_sample_count
+    description: Count of non-null average_speed_mph values used by avg_speed_mph.
+    data_tests:
+    - not_null
+    - m15_nonnegative
+- name: agg_yellow_taxi_hourly
+  description: Valid-trip hourly aggregates. Entire processing_month is rebuilt on initial and incremental
+    runs.
+  data_tests:
+  - m15_unique_grain:
+      arguments:
+        columns: &id002
+        - source_month
+        - pickup_date
+        - pickup_hour
+  - m15_trip_count_reconciliation
+  - m15_metric_reconciliation:
+      arguments:
+        grain: *id002
+        expressions:
+          source_month: source_month
+          pickup_date: toDate(tpep_pickup_datetime)
+          pickup_hour: toHour(tpep_pickup_datetime)
+  columns:
+  - name: source_month
+    description: Reporting month from the Raw publication, independent of timestamp anomalies.
+    data_tests:
+    - not_null
+  - name: pickup_date
+    description: UTC-labelled Silver pickup calendar date; no timezone conversion.
+    data_tests:
+    - not_null
+  - name: pickup_hour
+    description: UTC-labelled Silver pickup hour, 0 through 23.
+    data_tests:
+    - not_null
+  - name: trip_count
+    description: Number of trips passing the unchanged shared valid-trip filter.
+    data_tests:
+    - not_null
+    - m15_nonnegative
+  - name: total_fare_amount
+    description: Sum of fare_amount in USD; fare only, not total revenue.
+  - name: total_revenue
+    description: Sum of total_amount in USD, including its existing components; not recomputed.
+  - name: total_trip_distance
+    description: Sum of trip_distance in miles.
+  - name: avg_fare_amount
+    description: Arithmetic mean fare_amount in USD per valid trip.
+  - name: avg_trip_distance
+    description: Arithmetic mean trip_distance in miles per valid trip.
+  - name: avg_trip_duration_seconds
+    description: Arithmetic mean Silver trip_duration_seconds; the shared filter excludes invalid durations.
+  - name: avg_speed_mph
+    description: Unweighted mean of non-null Silver average_speed_mph values, already rounded per trip;
+      not a distance/time ratio.
+  - name: speed_sample_count
+    description: Count of non-null average_speed_mph values used by avg_speed_mph.
+    data_tests:
+    - not_null
+    - m15_nonnegative
+- name: agg_yellow_taxi_zone
+  description: Valid-trip zone aggregates. Entire processing_month is rebuilt on initial and incremental
+    runs.
+  data_tests:
+  - m15_unique_grain:
+      arguments:
+        columns: &id003
+        - source_month
+        - pickup_location_id
+  - m15_trip_count_reconciliation
+  - m15_metric_reconciliation:
+      arguments:
+        grain: *id003
+        expressions:
+          source_month: source_month
+          pickup_location_id: PULocationID
+  columns:
+  - name: source_month
+    description: Reporting month from the Raw publication, independent of timestamp anomalies.
+    data_tests:
+    - not_null
+  - name: pickup_location_id
+    description: Original PULocationID as Int32; unmatched values are never coerced or discarded.
+    data_tests:
+    - not_null
+    - relationships:
+        arguments:
+          to: ref('dim_taxi_zone')
+          field: location_id
+  - name: trip_count
+    description: Number of trips passing the unchanged shared valid-trip filter.
+    data_tests:
+    - not_null
+    - m15_nonnegative
+  - name: total_fare_amount
+    description: Sum of fare_amount in USD; fare only, not total revenue.
+  - name: total_revenue
+    description: Sum of total_amount in USD, including its existing components; not recomputed.
+  - name: total_trip_distance
+    description: Sum of trip_distance in miles.
+  - name: avg_fare_amount
+    description: Arithmetic mean fare_amount in USD per valid trip.
+  - name: avg_trip_distance
+    description: Arithmetic mean trip_distance in miles per valid trip.
+  - name: avg_trip_duration_seconds
+    description: Arithmetic mean Silver trip_duration_seconds; the shared filter excludes invalid durations.
+  - name: avg_speed_mph
+    description: Unweighted mean of non-null Silver average_speed_mph values, already rounded per trip;
+      not a distance/time ratio.
+  - name: speed_sample_count
+    description: Count of non-null average_speed_mph values used by avg_speed_mph.
+    data_tests:
+    - not_null
+    - m15_nonnegative
+- name: vw_yellow_taxi_zone_analytics
+  description: BI view preserving all zone aggregate rows via LEFT JOIN. Unmatched dimension attributes
+    are NULL under both ClickHouse join_use_nulls modes.
+  data_tests:
+  - m15_unique_grain:
+      arguments:
+        columns:
+        - source_month
+        - pickup_location_id
+  columns:
+  - name: source_month
+    data_tests:
+    - not_null
+  - name: pickup_location_id
+    data_tests:
+    - not_null
+  - name: is_zone_matched
+    description: False when the dimension has no matching ID; metrics are still retained.
+    data_tests:
+    - not_null
+  - name: borough
+    description: Dimension borough; NULL for an unmatched ID.
+  - name: zone_name
+    description: Dimension zone name; NULL for an unmatched ID.
+  - name: service_zone
+    description: Dimension service zone; NULL for an unmatched ID.
+  - name: trip_count
+    description: Number of trips passing the unchanged shared valid-trip filter.
+  - name: total_fare_amount
+    description: Sum of fare_amount in USD; fare only, not total revenue.
+  - name: total_revenue
+    description: Sum of total_amount in USD, including its existing components; not recomputed.
+  - name: total_trip_distance
+    description: Sum of trip_distance in miles.
+  - name: avg_fare_amount
+    description: Arithmetic mean fare_amount in USD per valid trip.
+  - name: avg_trip_distance
+    description: Arithmetic mean trip_distance in miles per valid trip.
+  - name: avg_trip_duration_seconds
+    description: Arithmetic mean Silver trip_duration_seconds; the shared filter excludes invalid durations.
+  - name: avg_speed_mph
+    description: Unweighted mean of non-null Silver average_speed_mph values, already rounded per trip;
+      not a distance/time ratio.
+  - name: speed_sample_count
+    description: Count of non-null average_speed_mph values used by avg_speed_mph.
