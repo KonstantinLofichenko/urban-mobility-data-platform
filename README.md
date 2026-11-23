@@ -58,3 +58,19 @@ Keep source writers stable and use explicit approved model/month selections.
 Dashboard definitions currently live in persistent Metabase PostgreSQL and are
 not version-controlled. Back up that application database; JSON export/import
 scripts are intentionally out of scope. Pipeline orchestration remains M1.6 work.
+
+## Load a local monthly Yellow Taxi file
+
+```sh
+uv run --no-project python -m src.load_yellow_taxi --source-file yellow_tripdata_2024-02.parquet --dry-run
+# After reviewing the plan, execute manually and confirm the displayed digest:
+uv run --no-project python -m src.load_yellow_taxi --source-file yellow_tripdata_2024-02.parquet
+```
+
+The command handles SHA-256, immutable MinIO Bronze upload, manifests, validated
+staging, monthly Raw publication and ledger completion. Existing connection and
+coordinator configuration is reused. `--force` requests reprocessing but retains
+explicit publication approval and recovery guards. See the
+[single-command ingestion guide](docs/load-yellow-taxi.md) for prerequisites,
+idempotency, noninteractive approval and recovery. The February CLI load was
+previously reported successful; this review does not rerun live ingestion.
