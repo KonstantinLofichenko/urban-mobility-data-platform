@@ -2,7 +2,7 @@
 
 Data flow: **Bronze (MinIO) → Raw (ClickHouse) → Silver (dbt) → Gold (dbt) → Metabase**.
 M1.5 — Gold Analytics Layer and Metabase BI Dashboard is complete for January and
-February 2024. M1.6 orchestration is deferred.
+February 2024. M1.6.1 adds a validated Airflow placeholder skeleton.
 
 ## Implemented pipeline
 
@@ -74,3 +74,16 @@ explicit publication approval and recovery guards. See the
 [single-command ingestion guide](docs/load-yellow-taxi.md) for prerequisites,
 idempotency, noninteractive approval and recovery. The February CLI load was
 previously reported successful; this review does not rerun live ingestion.
+
+
+## M1.6.1 — Airflow skeleton
+
+An optional `orchestration` Compose profile defines pinned Airflow 3 API,
+scheduler/LocalExecutor and DAG-processor services. The manual-only
+`yellow_taxi_monthly_pipeline` has six log-only tasks; it does not invoke ingestion,
+dbt or data modification. Existing default services remain unchanged. See the
+[Airflow setup, approval boundary and safe validation guide](docs/m1.6-airflow.md).
+The dedicated PostgreSQL database/role was provisioned after approval. The manual
+February 2024 run passed all six tasks; logs and history survived an Airflow restart.
+UI: http://localhost:8080, user `airflow_admin`; password is in ignored `.env`
+under `AIRFLOW_ADMIN_PASSWORD`. Real pipeline integration remains future work.

@@ -1,3 +1,23 @@
+x-airflow-common: &airflow-common
+  image: apache/airflow:3.4.0-python3.12
+  profiles: [orchestration]
+  restart: "no"
+  user: '${AIRFLOW_UID:-50000}:0'
+  environment: &airflow-environment
+    AIRFLOW_CONFIG: /opt/airflow/config/airflow.cfg
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://mobility_airflow:${AIRFLOW_DB_PASSWORD:-not_configured}@metabase-postgres:5432/mobility_airflow
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:-not_configured}
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET:-not_configured}
+    AIRFLOW__API__SECRET_KEY: ${AIRFLOW_API_SECRET_KEY:-not_configured}
+  volumes:
+    - ./airflow/dags:/opt/airflow/dags:ro
+    - ./infra/airflow/airflow.cfg:/opt/airflow/config/airflow.cfg:ro
+    - airflow_logs:/opt/airflow/logs
+    - airflow_auth:/opt/airflow/auth
+  depends_on:
+    airflow-init:
+      condition: service_completed_successfully
+
 services:
   minio:
     image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
@@ -60,7 +80,58 @@ services:
       timeout: 5s
       retries: 10
       start_period: 120s
+  airflow-init:
+    <<: *airflow-common
+    user: '0:0'
+    entrypoint: [python, /opt/airflow/initialize.py]
+    environment:
+      <<: *airflow-environment
+      AIRFLOW_DB_PASSWORD: ${AIRFLOW_DB_PASSWORD:-not_configured}
+      AIRFLOW_FERNET_KEY: ${AIRFLOW_FERNET_KEY:-not_configured}
+      AIRFLOW_JWT_SECRET: ${AIRFLOW_JWT_SECRET:-not_configured}
+      AIRFLOW_API_SECRET_KEY: ${AIRFLOW_API_SECRET_KEY:-not_configured}
+      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:-not_configured}
+      AIRFLOW_UID: ${AIRFLOW_UID:-50000}
+    volumes:
+      - ./infra/airflow/initialize.py:/opt/airflow/initialize.py:ro
+      - ./infra/airflow/airflow.cfg:/opt/airflow/config/airflow.cfg:ro
+      - airflow_logs:/opt/airflow/logs
+      - airflow_auth:/opt/airflow/auth
+    depends_on:
+      metabase-postgres:
+        condition: service_healthy
+  airflow-api-server:
+    <<: *airflow-common
+    command: api-server
+    ports:
+      - '127.0.0.1:8080:8080'
+    healthcheck:
+      test: ['CMD', 'python', '-c', 'import json,urllib.request; d=json.load(urllib.request.urlopen("http://localhost:8080/api/v2/monitor/health",timeout=5)); assert d["metadatabase"]["status"]=="healthy"']
+      interval: 20s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+  airflow-scheduler:
+    <<: *airflow-common
+    command: scheduler
+    healthcheck:
+      test: ['CMD', 'python', '-c', 'import urllib.request; urllib.request.urlopen("http://localhost:8974/health",timeout=5)']
+      interval: 20s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+  airflow-dag-processor:
+    <<: *airflow-common
+    command: dag-processor
+    healthcheck:
+      test: ['CMD-SHELL', 'airflow jobs check --job-type DagProcessorJob --hostname "$${HOSTNAME}"']
+      interval: 30s
+      timeout: 15s
+      retries: 10
+      start_period: 60s
 volumes:
+  airflow_logs:
+  airflow_auth:
   metabase_postgres_data:
   minio_data:
   clickhouse_data:
