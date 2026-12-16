@@ -138,8 +138,14 @@ services:
       MINIO_ENDPOINT_URL: http://minio:9000
       MINIO_USER: ${PUBLICATION_MINIO_USER:?Configure processing account}
       MINIO_PASSWORD: ${PUBLICATION_MINIO_PASSWORD:?Configure processing secret}
+      # Existing authorized Gold build identity; dispatched to Gold tasks only.
+      AIRFLOW_GOLD_CLICKHOUSE_USER: ${CLICKHOUSE_USER}
+      AIRFLOW_GOLD_CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD}
+      # Existing SELECT-only BI identity; used only by final Gold reconciliation.
+      AIRFLOW_GOLD_READ_USER: ${CLICKHOUSE_BI_USER}
+      AIRFLOW_GOLD_READ_PASSWORD: ${CLICKHOUSE_BI_PASSWORD}
       PUBLICATION_HOST_PROJECT_DIR: ${PWD}
-      PUBLICATION_RUNNER_IMAGE: sha256:f199e280344d0626b0f69b2b69d8887ed6c4f8c0d9a9cb1f03f908f535864be0
+      PUBLICATION_RUNNER_IMAGE: sha256:58ebddf50287fab6cbdd1a607b6b87ba36dd2705b7f54ca24fdc4c9542cd04a4
       PUBLICATION_RUNNER_NETWORK: ${COMPOSE_PROJECT_NAME:-urban-mobility-data-platform}_default
       PUBLICATION_RUNNER_USER: '${PUBLICATION_UID:-1000}:${PUBLICATION_GID:-1000}'
     volumes:

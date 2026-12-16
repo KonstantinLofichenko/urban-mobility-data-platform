@@ -55,6 +55,8 @@ class AirflowConfigTests(unittest.TestCase):
             else:
                 self.assertNotIn('CLICKHOUSE_PASSWORD', env)
                 self.assertNotIn('MINIO_PASSWORD', env)
+            for key in ('AIRFLOW_GOLD_CLICKHOUSE_PASSWORD', 'AIRFLOW_GOLD_READ_PASSWORD'):
+                self.assertEqual(key in env, name == 'airflow-scheduler')
             sockets = [v for v in service.get('volumes', []) if v['target']=='/var/run/docker.sock']
             self.assertEqual(bool(sockets), name == 'airflow-scheduler')
             self.assertNotIn('METABASE_DB_PASSWORD', env)

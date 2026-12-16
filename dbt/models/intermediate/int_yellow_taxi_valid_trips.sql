@@ -1,10 +1,9 @@
 {{ config(materialized='ephemeral') }}
 
--- Business eligibility:
--- Missing passenger count alone does not invalidate
--- trip demand or revenue analytics.
+-- Business-eligible trips may have missing passenger counts.
+-- All other quality checks must pass.
 
-SELECT *
+SELECT *  -- noqa: AM04
 FROM {{ ref('fct_yellow_taxi_trips') }}
 WHERE NOT (
     is_invalid_duration

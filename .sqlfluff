@@ -1,0 +1,12 @@
+[sqlfluff]
+dialect = clickhouse
+templater = dbt
+max_line_length = 100
+
+[sqlfluff:templater:dbt]
+project_dir = dbt
+profiles_dir = dbt
+dbt_skip_compilation_error = False
+
+[sqlfluff:templater:dbt:context]
+processing_month = 2024-03-01

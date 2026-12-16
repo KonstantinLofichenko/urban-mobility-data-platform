@@ -16,9 +16,13 @@ workflow = importlib.import_module('yellow_taxi_monthly_pipeline')
 class MonthlyDagTests(unittest.TestCase):
     def test_dag_import_and_exact_task_graph(self):
         expected = {
-            'check_source': {'bronze_to_raw'},
+            'download_source': {'check_source'},
+            'check_source': {'require_processing', 'bronze_to_raw'},
+            'require_processing': {'bronze_to_raw'},
             'bronze_to_raw': {'raw_to_silver'},
-            'raw_to_silver': {'validate_publication'},
+            'raw_to_silver': {'gold_business', 'gold_quality'},
+            'gold_business': {'validate_publication'},
+            'gold_quality': {'validate_publication'},
             'validate_publication': set(),
         }
         self.assertEqual(workflow.dag.dag_id, 'yellow_taxi_monthly_pipeline')
@@ -59,7 +63,7 @@ class MonthlyDagTests(unittest.TestCase):
     def test_dispatch_preserves_explicit_month_and_mode(self):
         from unittest.mock import Mock
         import docker
-        result = dict(month='2024-02-01', digest='a'*64, mode='validation-only', status='existing-raw-verified')
+        result = dict(month='2024-02-01', digest='a'*64, mode='validation-only', status='existing-raw-verified', source_file='/workspace/data/input/yellow_tripdata_2024-02.parquet')
         child = Mock(status='exited')
         child.wait.return_value = {'StatusCode': 0}
         child.logs.return_value = ('PIPELINE_RESULT '+__import__('json').dumps(result)).encode()
@@ -73,17 +77,55 @@ class MonthlyDagTests(unittest.TestCase):
                  'DBT_TARGET_PATH','DBT_LOG_PATH','PUBLICATION_HOST_PROJECT_DIR','PUBLICATION_RUNNER_IMAGE','PUBLICATION_RUNNER_NETWORK']
         env = {n:'offline' for n in names}
         env['PUBLICATION_HOST_PROJECT_DIR'] = '/repo'
-        params = dict(processing_month='2024-02-01',validation_only=True)
+        env.update(AIRFLOW_GOLD_CLICKHOUSE_USER='gold-build', AIRFLOW_GOLD_CLICKHOUSE_PASSWORD='gold-secret',
+                   AIRFLOW_GOLD_READ_USER='gold-reader', AIRFLOW_GOLD_READ_PASSWORD='reader-secret')
+        params = dict(processing_month='2024-02-01',execution_mode='validation-only')
         with patch.dict(os.environ,env), patch.object(workflow,'get_current_context',return_value={'params':params}), patch.object(docker,'from_env',return_value=client):
             self.assertEqual(workflow.dispatch('bronze_to_raw', result), result)
             args, kw = client.containers.run.call_args
             self.assertIn('2024-02-01', args[1])
             self.assertIn('validation-only', args[1])
+            self.assertIn('--source-file', args[1])
+            self.assertIn(result['source_file'], args[1])
             self.assertEqual(kw['volumes']['/repo/data']['mode'], 'ro')
             self.assertEqual(kw['entrypoint'], ['python','-m','src.airflow_pipeline'])
+            # The cache is shared across child containers; only download writes it.
+            downloaded = dict(result, status='source-downloaded')
+            downloaded.pop('digest')
+            child.logs.return_value = ('PIPELINE_RESULT '+__import__('json').dumps(downloaded)).encode()
+            workflow.dispatch('download_source')
+            _, download_kw = client.containers.run.call_args
+            self.assertEqual(download_kw['volumes']['/repo/data/input'],
+                             {'bind': '/workspace/data/input', 'mode': 'rw'})
+            workflow.dispatch('check_source', downloaded)
+            check_args, check_kw = client.containers.run.call_args
+            self.assertIn(downloaded['source_file'], check_args[1])
+            self.assertNotIn('--digest', check_args[1])
+            self.assertEqual(check_kw['volumes']['/repo/data']['mode'], 'ro')
+            workflow.dispatch('gold_business', result)
+            _, gold_kw = client.containers.run.call_args
+            self.assertEqual(gold_kw['environment']['PUBLICATION_CLICKHOUSE_USER'], 'gold-build')
+            self.assertNotIn('GOLD_READ_PASSWORD', gold_kw['environment'])
+            self.assertNotIn('gold-secret', kw['environment'].values())
+            workflow.dispatch('validate_publication', result)
+            _, final_kw = client.containers.run.call_args
+            self.assertEqual(final_kw['environment']['GOLD_READ_USER'], 'gold-reader')
+            self.assertNotIn('gold-secret', final_kw['environment'].values())
             child.wait.return_value = {'StatusCode': 1}
             with self.assertRaises(RuntimeError):
                 workflow.dispatch('bronze_to_raw', result)
         child.remove.assert_called()
         for task in workflow.dag.tasks:
             self.assertEqual(task.trigger_rule.value, 'all_success')
+
+    def test_preparation_gate_skips_warehouse_tasks(self):
+        gate = workflow.dag.get_task('require_processing')
+        self.assertFalse(gate.python_callable({'mode':'preparation'}))
+        self.assertTrue(gate.python_callable({'mode':'processing'}))
+        self.assertEqual(workflow.dag.params['execution_mode'], 'preparation')
+
+    def test_processing_rejects_missing_approval_before_docker(self):
+        with patch.object(workflow, 'get_current_context', return_value={'params':{
+            'processing_month':'2024-04-01','execution_mode':'processing','approve_manifest_sha256':''}}):
+            with self.assertRaisesRegex(ValueError, 'explicitly approved'):
+                workflow.dispatch('download_source')

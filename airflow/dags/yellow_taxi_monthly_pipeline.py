@@ -29,15 +29,17 @@ def dispatch(step, previous=None):
 
     params = get_current_context()['params']
     month = validate_processing_month(params['processing_month'])
-    validation = params['validation_only']
+    mode = params['execution_mode']
+    if mode not in ('preparation', 'processing', 'validation-only'):
+        raise ValueError('Unsupported execution_mode')
+    validation = mode != 'processing'
+    if mode == 'processing' and not re.fullmatch('[0-9a-f]{64}', params['approve_manifest_sha256']):
+        raise ValueError('Processing requires an explicitly approved publication manifest digest')
 
-    if type(validation) is not bool:
-        raise ValueError('validation_only must be boolean')
-
-    # Each upstream XCom result carries the selected month, mode and Raw digest.
+    # XCom carries the month and mode; publication steps also carry the Raw digest.
     if previous and (
         previous['month'] != month
-        or previous['mode'] != ('validation-only' if validation else 'processing')
+        or previous['mode'] != mode
     ):
         raise ValueError('Upstream task parameters differ')
 
@@ -45,15 +47,17 @@ def dispatch(step, previous=None):
     command = [
         '--step', step,
         '--processing-month', month,
-        '--mode', 'validation-only' if validation else 'processing',
+        '--mode', mode,
     ]
 
-    if previous:
+    if previous and previous.get('digest'):
         command += ['--digest', previous['digest']]
+
+    if previous and previous.get('source_file'):
+        command += ['--source-file', previous['source_file']]
 
     if not validation:
         command += [
-            '--source-file', params['source_file'],
             '--approve-manifest-sha256', params['approve_manifest_sha256'],
         ]
 
@@ -84,6 +88,17 @@ def dispatch(step, previous=None):
     environment = {name: os.environ[name] for name in names}
 
     # Docker resolves bind-mount sources on the host, not inside Airflow.
+    # Reuse the authorized Gold build identity only in Gold containers.
+    if step in ('gold_business', 'gold_quality'):
+        environment['CLICKHOUSE_USER'] = os.environ['AIRFLOW_GOLD_CLICKHOUSE_USER']
+        environment['PUBLICATION_CLICKHOUSE_USER'] = os.environ['AIRFLOW_GOLD_CLICKHOUSE_USER']
+        for name in ('CLICKHOUSE_PASSWORD', 'DBT_ENV_SECRET_PUBLICATION_CLICKHOUSE_PASSWORD',
+                     'DBT_ENV_SECRET_CLICKHOUSE_PASSWORD'):
+            environment[name] = os.environ['AIRFLOW_GOLD_CLICKHOUSE_PASSWORD']
+    elif step == 'validate_publication':
+        environment['GOLD_READ_USER'] = os.environ['AIRFLOW_GOLD_READ_USER']
+        environment['GOLD_READ_PASSWORD'] = os.environ['AIRFLOW_GOLD_READ_PASSWORD']
+
     root = os.environ['PUBLICATION_HOST_PROJECT_DIR'].rstrip('/')
     volumes = {
         root + '/' + name: {'bind': '/workspace/' + name, 'mode': 'ro'}
@@ -99,6 +114,13 @@ def dispatch(step, previous=None):
     if validation:
         volumes[root + '/data/locks'] = {
             'bind': '/workspace/data/locks',
+            'mode': 'rw',
+        }
+
+    # Only the download task can write the persistent input cache in validation mode.
+    if step == 'download_source':
+        volumes[root + '/data/input'] = {
+            'bind': '/workspace/data/input',
             'mode': 'rw',
         }
 
@@ -165,10 +187,10 @@ def dispatch(step, previous=None):
 
 
 # Runs are manual, non-overlapping and have no automatic task retries.
-# Validation is the default; real processing requires explicit source/approval inputs.
+# Preparation is the default; a separate processing run requires explicit approval.
 with DAG(
     dag_id='yellow_taxi_monthly_pipeline',
-    description='Manual PostgreSQL Bronze -> Raw -> Silver; validation-only by default.',
+    description='Manual TLC preparation or approved Bronze -> Raw -> Silver -> Gold processing.',
     start_date=datetime(2024, 1, 1, tzinfo=timezone.utc),
     schedule=None,
     catchup=False,
@@ -183,14 +205,10 @@ with DAG(
             pattern=r'^[0-9]{4}-(0[1-9]|1[0-2])-01$',
             description='Required month, e.g. 2024-02-01',
         ),
-        'validation_only': Param(True, type='boolean'),
-        'source_file': Param(
-            '',
-            type='string',
-            description=(
-                'Processing only: '
-                '/workspace/data/input/yellow_tripdata_YYYY-MM.parquet'
-            ),
+        'execution_mode': Param(
+            'preparation', type='string',
+            enum=['preparation', 'processing', 'validation-only'],
+            description='Prepare an approval digest, process an approved plan, or validate an existing month.',
         ),
         'approve_manifest_sha256': Param(
             '',
@@ -202,9 +220,14 @@ with DAG(
 ) as dag:
 
     @task
-    def check_source():
+    def download_source():
+        """Download or reuse the monthly TLC file in the shared input cache."""
+        return dispatch('download_source')
+
+    @task
+    def check_source(previous):
         """Validate the selected source and publication prerequisites."""
-        return dispatch('check_source')
+        return dispatch('check_source', previous)
 
     @task
     def bronze_to_raw(previous):
@@ -216,13 +239,38 @@ with DAG(
         """Run the guarded Silver preflight or approved dbt processing."""
         return dispatch('raw_to_silver', previous)
 
-    @task
-    def validate_publication(previous):
-        """Verify publication status and consistency between Raw and Silver."""
-        return dispatch('validate_publication', previous)
+    @task.short_circuit
+    def require_processing(previous):
+        """Preparation ends successfully here; no warehouse task is executed."""
+        proceed = previous['mode'] != 'preparation'
+        if not proceed:
+            LOG.info('Preparation complete. Copy the manifest digest from check_source; processing tasks are skipped.')
+        return proceed
 
-    # Passing each result to the next task establishes both order and data flow.
-    source = check_source()
+    @task
+    def gold_business(previous):
+        """Build or validate only the three business aggregate models."""
+        return dispatch('gold_business', previous)
+
+    @task
+    def gold_quality(previous):
+        """Build or validate only the two strict quality aggregate models."""
+        return dispatch('gold_quality', previous)
+
+    @task
+    def validate_publication(business, quality):
+        """Reconcile completed Raw/Silver/Gold after both branches succeed."""
+        for key in ('month', 'mode', 'digest'):
+            if business[key] != quality[key]:
+                raise ValueError('Gold branches disagree on publication parameters')
+        return dispatch('validate_publication', business)
+
+    downloaded = download_source()
+    source = check_source(downloaded)
+    processing_gate = require_processing(source)
     raw = bronze_to_raw(source)
+    processing_gate >> raw
     silver = raw_to_silver(raw)
-    validation = validate_publication(silver)
+    business = gold_business(silver)
+    quality = gold_quality(silver)
+    validation = validate_publication(business, quality)
