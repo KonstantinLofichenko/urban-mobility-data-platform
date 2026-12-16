@@ -16,6 +16,8 @@ def anchor():
 
 def migration_guard():
     from src.ingest_yellow_taxi import IngestionError
+    if (STATE / 'postgres.active').exists():
+        raise IngestionError('PostgreSQL coordinator active; legacy SQLite writers disabled')
     if (STATE / 'migration.intent').exists():
         raise IngestionError('Unresolved migration intent; operator reconciliation required')
 

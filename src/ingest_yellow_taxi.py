@@ -177,13 +177,15 @@ class ClickHouse:
             # Do not expose request URLs, credentials, or server error payloads.
             raise IngestionError(f"ClickHouse transport failed; outcome unknown for query_id={query_id}") from None
 
-    def insert(self, batch: pa.RecordBatch) -> None:
+    def insert(self, batch: pa.RecordBatch, *, table: str = STAGING) -> None:
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*", table):
+            raise IngestionError("Invalid staging relation")
         batch = transport_batch(batch)
         sink = pa.BufferOutputStream()
         with pa.ipc.new_stream(sink, batch.schema) as writer:
             writer.write_batch(batch)
         columns = ", ".join(f"`{name}`" for name in batch.schema.names)
-        self.execute(f"INSERT INTO {STAGING} ({columns}) FORMAT ArrowStream", sink.getvalue().to_pybytes())
+        self.execute(f"INSERT INTO {table} ({columns}) FORMAT ArrowStream", sink.getvalue().to_pybytes())
 
     def stats(self, source_id: str) -> dict[str, Any]:
         # source_id is strictly validated hex, not arbitrary SQL text.

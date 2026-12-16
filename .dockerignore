@@ -1,0 +1,9 @@
+# The one-shot publication image needs dependency specifications only.
+# Never send ignored credentials, datasets or local virtualenvs to the builder.
+*
+!requirements.txt
+!infra/
+infra/*
+!infra/publication/
+infra/publication/*
+!infra/publication/Dockerfile

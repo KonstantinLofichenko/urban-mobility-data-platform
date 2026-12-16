@@ -1,5 +1,6 @@
 """Single-host dataset staging and recoverable month publication; no implicit live actions."""
 import argparse
+from contextlib import contextmanager
 from datetime import date
 import hashlib
 import json
@@ -105,13 +106,13 @@ def read_batch(ch, table, b, month):
     return pa.ipc.open_stream(data).read_all()
 
 
-def validate(ch, table, sources, d, size):
+def validate(ch, table, sources, d, size, *, staging=STAGING):
     LOG.info('Data validation started: table=%s month=%s expected_rows=%d',
              table, d['source_month'], d['expected_rows'])
     expected = sum(end-start for f in d['files'] for start,end in f['ranges'])
     month = d['source_month']
     partition = int(month[:4] + month[5:7])
-    scope = '' if table == STAGING else f" WHERE toYYYYMM(source_month) = {partition}"
+    scope = '' if table == staging else f" WHERE toYYYYMM(source_month) = {partition}"
     result = json.loads(ch.execute(f'SELECT count() AS n, uniqExact(trip_row_id) AS u FROM {table}{scope} FORMAT JSONEachRow'))
     if int(result['n']) != expected or int(result['u']) != expected:
         raise IngestionError('Incomplete dataset or duplicate identifiers')
@@ -121,16 +122,46 @@ def validate(ch, table, sources, d, size):
     LOG.info('Data validation successful: table=%s month=%s rows=%d', table, month, expected)
 
 
-def compatible(ch):
-    rows = json.loads(ch.execute("SELECT name, engine, partition_key, sorting_key FROM system.tables WHERE database='mobility' AND name IN ('yellow_taxi_raw','yellow_taxi_raw_staging') FORMAT JSON"))['data']
+def compatible(ch, database='mobility'):
+    if not re.fullmatch('[A-Za-z_][A-Za-z0-9_]*', database):
+        raise IngestionError('Invalid Raw database')
+    rows = json.loads(ch.execute(f"SELECT name, engine, partition_key, sorting_key FROM system.tables WHERE database='{database}' AND name IN ('yellow_taxi_raw','yellow_taxi_raw_staging') FORMAT JSON"))['data']
     if len(rows) != 2 or any(r['engine'] != 'MergeTree' or r['partition_key'] != 'toYYYYMM(source_month)' or r['sorting_key'] != 'source_file_id, source_row_number' for r in rows):
         raise IngestionError('Controlled partition migration required')
-    schemas = [json.loads(ch.execute(f'DESCRIBE TABLE {t} FORMAT JSON'))['data'] for t in (RAW, STAGING)]
+    schemas = [json.loads(ch.execute(f'DESCRIBE TABLE {t} FORMAT JSON'))['data'] for t in (f'{database}.yellow_taxi_raw', f'{database}.yellow_taxi_raw_staging')]
     expected = list(zip(COLUMNS, COLUMN_TYPES))
     if any([(f['name'], f['type']) for f in schema] != expected for schema in schemas):
         raise IngestionError('Raw/staging schema differs from required v2 types')
     if schemas[0] != schemas[1]:
         raise IngestionError('Raw and staging schema defaults differ')
+
+
+@contextmanager
+def verified_sources(d, s3):
+    """Shared source/manifest/checksum/schema validation; files live until exit."""
+    with tempfile.TemporaryDirectory() as tmp:
+        sources = []
+        try:
+            LOG.info('Source manifest and Parquet verification started: files=%d', len(d['files']))
+            for i,f in enumerate(d['files']):
+                m = read_manifest(s3, f['bucket'], f['manifest_key'], f['object_key'])
+                if m['sha256'] != f['sha256'] or m['row_count'] != f['row_count']:
+                    raise IngestionError('Dataset and file manifest disagree')
+                path = Path(tmp)/str(i)
+                download_verified(s3, f['bucket'], f['object_key'], m, path)
+                p = pq.ParquetFile(path)
+                sources.append((f,p))
+                verify_parquet(p,m)
+                for field in p.schema_arrow:
+                    if pa.types.is_timestamp(field.type) and (field.type.unit != 'us' or field.type.tz):
+                        raise IngestionError('Incompatible source timestamp schema')
+                LOG.info('Source manifest, checksum and Parquet verified: file=%d/%d',
+                         i+1, len(d['files']))
+            LOG.info('Source manifest and Parquet verification successful')
+            yield sources
+        finally:
+            for _, parquet in sources:
+                parquet.close()
 
 
 def _run(d, s3, ch, state, stage=False, approve=None, size=65536):
@@ -171,66 +202,45 @@ def run_locked(d, s3, ch, state, stage=False, approve=None, size=65536):
         active = ch.execute("SELECT count() FROM system.processes WHERE startsWith(query_id,'mobility-yellow-staging-') AND query_id != currentQueryID() FORMAT TSV")
         if int(active.strip()):
             raise IngestionError('Previous query still active; operator reconciliation required')
-        with tempfile.TemporaryDirectory() as tmp:
-            sources = []
-            try:
-                LOG.info('Source manifest and Parquet verification started: files=%d', len(d['files']))
-                for i,f in enumerate(d['files']):
-                    m = read_manifest(s3, f['bucket'], f['manifest_key'], f['object_key'])
-                    if m['sha256'] != f['sha256'] or m['row_count'] != f['row_count']:
-                        raise IngestionError('Dataset and file manifest disagree')
-                    path = Path(tmp)/str(i)
-                    download_verified(s3, f['bucket'], f['object_key'], m, path)
-                    p = pq.ParquetFile(path)
-                    sources.append((f,p))
-                    verify_parquet(p,m)
-                    for field in p.schema_arrow:
-                        if pa.types.is_timestamp(field.type) and (field.type.unit != 'us' or field.type.tz):
-                            raise IngestionError('Incompatible source timestamp schema')
-                    LOG.info('Source manifest, checksum and Parquet verified: file=%d/%d',
-                             i+1, len(d['files']))
-                LOG.info('Source manifest and Parquet verification successful')
-                if stage:
-                    LOG.warning('Explicit staging reset requested; rebuilding staging')
-                    ch.execute(f'TRUNCATE TABLE {STAGING}')
-                    for f,p in sources:
-                        for b in batches(p,f,key[0],size):
-                            ch.insert(b)
-                    validate(ch,STAGING,sources,d,size)
-                    LOG.info('Staging rebuild and validation completed')
-                    return
-                if approve != key[2]:
-                    raise IngestionError('Publication requires explicit approved manifest SHA-256')
-                if latest and latest[0] == key[1]:
-                    LOG.info('Validating raw for existing version; no partition replacement will be attempted')
-                    try:
-                        validate(ch,RAW,sources,d,size)
-                    except IngestionError:
-                        raise IngestionError('Existing intent/completion does not match raw; operator intervention required; query_id=' + str(db.execute('SELECT query_id FROM publications WHERE month=? AND version=?', key[:2]).fetchone()[0])) from None
-                    db.execute("UPDATE publications SET status='complete' WHERE month=? AND version=?", key[:2])
-                    db.commit()
-                    if latest[2] == 'complete':
-                        LOG.info('Already published — validation successful; no partition replacement performed.')
-                    else:
-                        LOG.info('Pending publication recovered — raw validation successful; no partition replacement performed.')
-                    return
+        with verified_sources(d, s3) as sources:
+            if stage:
+                LOG.warning('Explicit staging reset requested; rebuilding staging')
+                ch.execute(f'TRUNCATE TABLE {STAGING}')
+                for f,p in sources:
+                    for b in batches(p,f,key[0],size):
+                        ch.insert(b)
                 validate(ch,STAGING,sources,d,size)
-                query_id = f'mobility-yellow-staging-{uuid.uuid4()}'
-                LOG.info('Publication intent creation started: query_id=%s', query_id)
-                db.execute("INSERT INTO publications (month,version,digest,status,manifest,query_id) VALUES (?,?,?,'intent',?,?)", (*key, json.dumps(d, sort_keys=True), query_id))
-                db.commit()
-                LOG.info('Publication intent durably committed: query_id=%s', query_id)
-                partition = int(key[0][:4]+key[0][5:7])
-                LOG.info('ClickHouse REPLACE PARTITION started: partition=%d query_id=%s', partition, query_id)
-                ch.execute(f'ALTER TABLE {RAW} REPLACE PARTITION {partition} FROM {STAGING}', query_id=query_id)
-                LOG.info('ClickHouse REPLACE PARTITION acknowledged: query_id=%s', query_id)
-                validate(ch,RAW,sources,d,size)
+                LOG.info('Staging rebuild and validation completed')
+                return
+            if approve != key[2]:
+                raise IngestionError('Publication requires explicit approved manifest SHA-256')
+            if latest and latest[0] == key[1]:
+                LOG.info('Validating raw for existing version; no partition replacement will be attempted')
+                try:
+                    validate(ch,RAW,sources,d,size)
+                except IngestionError:
+                    raise IngestionError('Existing intent/completion does not match raw; operator intervention required; query_id=' + str(db.execute('SELECT query_id FROM publications WHERE month=? AND version=?', key[:2]).fetchone()[0])) from None
                 db.execute("UPDATE publications SET status='complete' WHERE month=? AND version=?", key[:2])
                 db.commit()
-                LOG.info('Publication completion durably recorded: version=%d query_id=%s', key[1], query_id)
-            finally:
-                for _,p in sources:
-                    p.close()
+                if latest[2] == 'complete':
+                    LOG.info('Already published — validation successful; no partition replacement performed.')
+                else:
+                    LOG.info('Pending publication recovered — raw validation successful; no partition replacement performed.')
+                return
+            validate(ch,STAGING,sources,d,size)
+            query_id = f'mobility-yellow-staging-{uuid.uuid4()}'
+            LOG.info('Publication intent creation started: query_id=%s', query_id)
+            db.execute("INSERT INTO publications (month,version,digest,status,manifest,query_id) VALUES (?,?,?,'intent',?,?)", (*key, json.dumps(d, sort_keys=True), query_id))
+            db.commit()
+            LOG.info('Publication intent durably committed: query_id=%s', query_id)
+            partition = int(key[0][:4]+key[0][5:7])
+            LOG.info('ClickHouse REPLACE PARTITION started: partition=%d query_id=%s', partition, query_id)
+            ch.execute(f'ALTER TABLE {RAW} REPLACE PARTITION {partition} FROM {STAGING}', query_id=query_id)
+            LOG.info('ClickHouse REPLACE PARTITION acknowledged: query_id=%s', query_id)
+            validate(ch,RAW,sources,d,size)
+            db.execute("UPDATE publications SET status='complete' WHERE month=? AND version=?", key[:2])
+            db.commit()
+            LOG.info('Publication completion durably recorded: version=%d query_id=%s', key[1], query_id)
 
 
 def diagnostic(exc):

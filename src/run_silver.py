@@ -139,6 +139,22 @@ def fingerprint(ch, relation, columns, predicate):
                 f'WHERE {predicate} GROUP BY source_month ORDER BY source_month')
 
 
+def verify_silver_values(client, schema, month, expected):
+    """Read-only full-row verification, shared by postflight and Airflow acceptance."""
+    validate_month(month); quote(schema)
+    silver = f'{quote(schema)}.`{MODEL}`'
+    upstream = f'{quote(schema)}.`int_yellow_taxi_quality`'
+    if scoped_stats(client, silver, month) != (expected, expected, 0):
+        raise IngestionError('Silver month count/identifier validation failed')
+    for left, right in ((silver, upstream), (upstream, silver)):
+        diff = rows(client, 'SELECT count() AS differences FROM ('
+                    f"SELECT * FROM {left} WHERE source_month=toDate('{month}') "
+                    'EXCEPT ALL '
+                    f"SELECT * FROM {right} WHERE source_month=toDate('{month}'))")[0]
+        if int(diff['differences']) != 0:
+            raise IngestionError('Silver full-row values differ from upstream; run is not accepted')
+
+
 def stop_child(process):
     """Keep the parent's lock held even if Ctrl-C is pressed again during cleanup."""
     if process.poll() is None:
@@ -178,6 +194,63 @@ def execute_dbt(command, env):
             raise
 
 
+def run_validated(month, client, schema, executor, read_publication, *,
+                  dry_run=False, raw_database='mobility', before_execute=None,
+                  isolated_command=None):
+    """Shared preflight, execution and complete postflight; no coordinator writes."""
+    raw = f'{quote(raw_database)}.`yellow_taxi_raw`'
+    upstream = f'{quote(schema)}.`int_yellow_taxi_quality`'
+    silver = f'{quote(schema)}.`{MODEL}`'
+    dataset, digest = read_publication(month)
+    expected = dataset['expected_rows']
+    if scoped_stats(client, raw, month, raw_partition=True) != (expected, expected, 0):
+        raise IngestionError('Raw partition is empty, duplicated, or differs from completed ledger count/month')
+    if scoped_stats(client, upstream, month) != (expected, expected, 0):
+        raise IngestionError('Silver source month is empty or differs from completed Raw publication')
+    columns, exists = compatible_silver(client, schema)
+    raw_columns = schema_columns(client, raw_database, 'yellow_taxi_raw')
+    if not raw_columns:
+        raise IngestionError('Raw schema missing')
+    raw_before = fingerprint(client, raw, raw_columns,
+                             f'toYYYYMM(source_month) = {month[:4] + month[5:7]}')
+    other_before = (fingerprint(client, silver, columns,
+                               f"source_month != toDate('{month}')") if exists else [])
+    LOG.info('Preflight PASS: month=%s schema=%s rows=%d Raw version=%d digest=%s',
+             month, schema, expected, dataset['version'], digest)
+    if dry_run:
+        LOG.info('Dry run: dbt was not started; no Silver result is claimed')
+        return dict(status='preflight-only', month=month, rows=expected)
+    marker = dict(month=month, schema=schema, raw_digest=digest,
+                  nonce=secrets.token_hex(16), issued_at=time.time())
+    env = dict(os.environ)
+    env[MARKER] = json.dumps(marker)  # Always replace any inherited marker.
+    command = [str(Path(sys.executable).with_name('dbt')), 'run', '--select', MODEL,
+               '--project-dir', str(PROFILE_DIR), '--profiles-dir', str(PROFILE_DIR),
+               '--target', 'dev', '--vars', json.dumps({'processing_month': month})]
+    if isolated_command is not None:
+        command = isolated_command
+    if before_execute is not None:
+        before_execute()
+    result = executor(command, env)
+    if result != 0:
+        raise IngestionError('dbt failed; inspect server query outcome and Silver before retrying')
+    after_dataset, after_digest = read_publication(month)
+    if after_dataset != dataset or after_digest != digest:
+        raise IngestionError('Raw publication changed during Silver execution')
+    if raw_before != fingerprint(client, raw, raw_columns,
+                                 f'toYYYYMM(source_month) = {month[:4] + month[5:7]}'):
+        raise IngestionError('Raw partition changed during Silver execution')
+    after_columns, exists = compatible_silver(client, schema)
+    if not exists or after_columns != columns:
+        raise IngestionError('Silver target missing or schema changed after dbt')
+    verify_silver_values(client, schema, month, expected)
+    if other_before != fingerprint(client, silver, columns,
+                                   f"source_month != toDate('{month}')"):
+        raise IngestionError('An unrelated Silver month changed; run is not accepted')
+    LOG.info('Silver postflight PASS: month=%s rows=%d; values and unrelated months verified', month, expected)
+    return dict(status='verified', month=month, rows=expected)
+
+
 def run(month, *, dry_run=False, client=None, schema=None, executor=None):
     month = validate_month(month)  # No client, lock or child on malformed input.
     if os.getenv('DBT_FULL_REFRESH', '').strip().lower() not in ('', '0', 'false', 'no', 'off'):
@@ -185,67 +258,24 @@ def run(month, *, dry_run=False, client=None, schema=None, executor=None):
     if client is None:
         schema, client = resolve_profile()
     quote(schema)
-    raw = '`mobility`.`yellow_taxi_raw`'
-    upstream = f'{quote(schema)}.`int_yellow_taxi_quality`'
-    silver = f'{quote(schema)}.`{MODEL}`'
     executor = executor or execute_dbt
     try:
         # Nonblocking acquisition; child neither inherits this FD nor takes this lock.
         with exclusive_attempt(publication_state.LOCK):
-            dataset, digest = published_month(month)
-            expected = dataset['expected_rows']
-            if scoped_stats(client, raw, month, raw_partition=True) != (expected, expected, 0):
-                raise IngestionError('Raw partition is empty, duplicated, or differs from completed ledger count/month')
-            if scoped_stats(client, upstream, month) != (expected, expected, 0):
-                raise IngestionError('Silver source month is empty or differs from completed Raw publication')
-            columns, exists = compatible_silver(client, schema)
-            raw_columns = schema_columns(client, 'mobility', 'yellow_taxi_raw')
-            if not raw_columns:
-                raise IngestionError('Raw schema missing')
-            raw_before = fingerprint(client, raw, raw_columns,
-                                     f'toYYYYMM(source_month) = {month[:4] + month[5:7]}')
-            other_before = (fingerprint(client, silver, columns,
-                                       f"source_month != toDate('{month}')") if exists else [])
-            LOG.info('Preflight PASS: month=%s schema=%s rows=%d Raw version=%d digest=%s',
-                     month, schema, expected, dataset['version'], digest)
-            if dry_run:
-                LOG.info('Dry run: dbt was not started; no Silver result is claimed')
-                return dict(status='preflight-only', month=month, rows=expected)
-            marker = dict(month=month, schema=schema, raw_digest=digest,
-                          nonce=secrets.token_hex(16), issued_at=time.time())
-            env = dict(os.environ)
-            env[MARKER] = json.dumps(marker)  # Always replace any inherited marker.
-            command = [str(Path(sys.executable).with_name('dbt')), 'run', '--select', MODEL,
-                       '--project-dir', str(PROFILE_DIR), '--profiles-dir', str(PROFILE_DIR),
-                       '--target', 'dev', '--vars', json.dumps({'processing_month': month})]
-            result = executor(command, env)
-            if result != 0:
-                raise IngestionError('dbt failed; inspect server query outcome and Silver before retrying')
-            after_dataset, after_digest = published_month(month)
-            if after_dataset != dataset or after_digest != digest:
-                raise IngestionError('Raw publication changed during Silver execution')
-            if raw_before != fingerprint(client, raw, raw_columns,
-                                         f'toYYYYMM(source_month) = {month[:4] + month[5:7]}'):
-                raise IngestionError('Raw partition changed during Silver execution')
-            after_columns, exists = compatible_silver(client, schema)
-            if not exists or after_columns != columns:
-                raise IngestionError('Silver target missing or schema changed after dbt')
-            if scoped_stats(client, silver, month) != (expected, expected, 0):
-                raise IngestionError('Silver month count/identifier validation failed')
-            for left, right in ((silver, upstream), (upstream, silver)):
-                diff = rows(client, 'SELECT count() AS differences FROM ('
-                            f"SELECT * FROM {left} WHERE source_month=toDate('{month}') "
-                            'EXCEPT ALL '
-                            f"SELECT * FROM {right} WHERE source_month=toDate('{month}'))")[0]
-                if int(diff['differences']) != 0:
-                    raise IngestionError('Silver full-row values differ from upstream; run is not accepted')
-            if other_before != fingerprint(client, silver, columns,
-                                           f"source_month != toDate('{month}')"):
-                raise IngestionError('An unrelated Silver month changed; run is not accepted')
-            LOG.info('Silver SUCCESS: month=%s rows=%d; values and unrelated months verified', month, expected)
-            return dict(status='verified', month=month, rows=expected)
+            result = run_validated(month, client, schema, executor, published_month,
+                                   dry_run=dry_run)
+            if not dry_run:
+                LOG.info('Silver SUCCESS: month=%s rows=%d; values and unrelated months verified',
+                         month, result['rows'])
+            return result
     finally:
         client.session.close()
+
+
+def run_postgres(*args, **kwargs):
+    """Explicit isolated PostgreSQL path; existing CLI selection is unchanged."""
+    from src.postgres_launchers import run_silver
+    return run_silver(*args, **kwargs)
 
 
 def main(argv=None):

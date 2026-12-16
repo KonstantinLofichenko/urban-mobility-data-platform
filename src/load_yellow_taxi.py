@@ -241,6 +241,12 @@ def load(source_file, *, s3=None, ch=None, dry_run=False, force=False,
             return dict(status=status, dataset=dataset, digest=digest, action=action)
 
 
+def load_postgres(*args, **kwargs):
+    """Explicit isolated PostgreSQL path; existing CLI selection is unchanged."""
+    from src.postgres_launchers import load
+    return load(*args, **kwargs)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source-file', required=True, help='Local yellow_tripdata_YYYY-MM.parquet path')

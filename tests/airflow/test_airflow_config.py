@@ -48,8 +48,15 @@ class AirflowConfigTests(unittest.TestCase):
             self.assertEqual(service['profiles'], ['orchestration'])
             self.assertIn('default', service['networks'])
             env = service['environment']
-            self.assertNotIn('CLICKHOUSE_PASSWORD', env)
-            self.assertNotIn('MINIO_PASSWORD', env)
+            if name == 'airflow-scheduler':
+                self.assertEqual(env['CLICKHOUSE_USER'], 'mobility_processing')
+                self.assertEqual(env['MINIO_USER'], 'mobility_processing')
+                self.assertEqual(env['PUBLICATION_DB_HOST'], 'metabase-postgres')
+            else:
+                self.assertNotIn('CLICKHOUSE_PASSWORD', env)
+                self.assertNotIn('MINIO_PASSWORD', env)
+            sockets = [v for v in service.get('volumes', []) if v['target']=='/var/run/docker.sock']
+            self.assertEqual(bool(sockets), name == 'airflow-scheduler')
             self.assertNotIn('METABASE_DB_PASSWORD', env)
             if name != 'airflow-init':
                 self.assertNotIn('AIRFLOW_ADMIN_PASSWORD', env)

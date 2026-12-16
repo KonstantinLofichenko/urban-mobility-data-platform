@@ -1,0 +1,2 @@
+# Disposable local PostgreSQL binary; test-only, never a production dependency.
+pgserver==0.1.4

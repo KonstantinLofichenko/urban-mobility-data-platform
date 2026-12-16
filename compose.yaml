@@ -51,6 +51,8 @@ services:
       POSTGRES_DB: metabase
       POSTGRES_USER: metabase
       POSTGRES_PASSWORD: ${METABASE_DB_PASSWORD:?Set METABASE_DB_PASSWORD in .env}
+    ports:
+      - '127.0.0.1:15432:5432'
     volumes:
       - metabase_postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -114,6 +116,40 @@ services:
   airflow-scheduler:
     <<: *airflow-common
     command: scheduler
+    environment:
+      <<: *airflow-environment
+      PUBLICATION_BACKEND: ${PUBLICATION_BACKEND:-disabled}
+      PUBLICATION_PROCESSING_ENABLED: ${PUBLICATION_PROCESSING_ENABLED:-false}
+      PUBLICATION_MIGRATION_SHA256: ${PUBLICATION_MIGRATION_SHA256:-}
+      PUBLICATION_DB_HOST: metabase-postgres
+      PUBLICATION_DB_PORT: '5432'
+      PUBLICATION_DB_PASSWORD: ${PUBLICATION_DB_PASSWORD:-}
+      CLICKHOUSE_URL: http://clickhouse:8123/
+      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_PORT: '8123'
+      CLICKHOUSE_USER: ${PUBLICATION_CLICKHOUSE_USER:?Configure processing account}
+      CLICKHOUSE_PASSWORD: ${DBT_ENV_SECRET_PUBLICATION_CLICKHOUSE_PASSWORD:?Configure processing secret}
+      PUBLICATION_CLICKHOUSE_USER: ${PUBLICATION_CLICKHOUSE_USER:?Configure processing account}
+      DBT_ENV_SECRET_PUBLICATION_CLICKHOUSE_PASSWORD: ${DBT_ENV_SECRET_PUBLICATION_CLICKHOUSE_PASSWORD:?Configure processing secret}
+      CLICKHOUSE_DBT_SCHEMA: mobility_dbt
+      DBT_ENV_SECRET_CLICKHOUSE_PASSWORD: ${DBT_ENV_SECRET_PUBLICATION_CLICKHOUSE_PASSWORD:?Configure processing secret}
+      DBT_TARGET_PATH: /workspace/data/publication/dbt-target
+      DBT_LOG_PATH: /workspace/data/publication/dbt-logs
+      MINIO_ENDPOINT_URL: http://minio:9000
+      MINIO_USER: ${PUBLICATION_MINIO_USER:?Configure processing account}
+      MINIO_PASSWORD: ${PUBLICATION_MINIO_PASSWORD:?Configure processing secret}
+      PUBLICATION_HOST_PROJECT_DIR: ${PWD}
+      PUBLICATION_RUNNER_IMAGE: sha256:f199e280344d0626b0f69b2b69d8887ed6c4f8c0d9a9cb1f03f908f535864be0
+      PUBLICATION_RUNNER_NETWORK: ${COMPOSE_PROJECT_NAME:-urban-mobility-data-platform}_default
+      PUBLICATION_RUNNER_USER: '${PUBLICATION_UID:-1000}:${PUBLICATION_GID:-1000}'
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags:ro
+      - ./infra/airflow/airflow.cfg:/opt/airflow/config/airflow.cfg:ro
+      - airflow_logs:/opt/airflow/logs
+      - airflow_auth:/opt/airflow/auth
+      - ${DOCKER_SOCKET_PATH:-/var/run/docker.sock}:/var/run/docker.sock
+    group_add:
+      - '${DOCKER_SOCKET_GID:-0}'
     healthcheck:
       test: ['CMD', 'python', '-c', 'import urllib.request; urllib.request.urlopen("http://localhost:8974/health",timeout=5)']
       interval: 20s

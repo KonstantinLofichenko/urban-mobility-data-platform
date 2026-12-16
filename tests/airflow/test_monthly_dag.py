@@ -18,9 +18,7 @@ class MonthlyDagTests(unittest.TestCase):
         expected = {
             'check_source': {'bronze_to_raw'},
             'bronze_to_raw': {'raw_to_silver'},
-            'raw_to_silver': {'gold_business', 'gold_quality'},
-            'gold_business': {'validate_publication'},
-            'gold_quality': {'validate_publication'},
+            'raw_to_silver': {'validate_publication'},
             'validate_publication': set(),
         }
         self.assertEqual(workflow.dag.dag_id, 'yellow_taxi_monthly_pipeline')
@@ -58,22 +56,34 @@ class MonthlyDagTests(unittest.TestCase):
         with self.assertRaises(Exception):
             workflow.dag.params.validate()  # mandatory parameter has no default
 
-    def test_all_placeholders_only_log_and_preserve_month(self):
-        with patch.object(workflow, 'get_current_context', return_value={'params': {'processing_month': '2024-02-01'}}), \
-             patch.object(subprocess, 'run', side_effect=AssertionError('no commands')), \
-             patch.object(os, 'system', side_effect=AssertionError('no shell')), \
-             patch.object(socket.socket, 'connect', side_effect=AssertionError('no network')), \
-             self.assertLogs(workflow.LOG, level='INFO') as logs:
-            month = workflow.dag.get_task('check_source').python_callable()
-            raw = workflow.dag.get_task('bronze_to_raw').python_callable(month)
-            silver = workflow.dag.get_task('raw_to_silver').python_callable(raw)
-            business = workflow.dag.get_task('gold_business').python_callable(silver)
-            quality = workflow.dag.get_task('gold_quality').python_callable(silver)
-            result = workflow.dag.get_task('validate_publication').python_callable(business, quality)
-        self.assertEqual(result, '2024-02-01')
-        self.assertEqual(len(logs.output), 6)
-        self.assertTrue(all('processing_month=2024-02-01' in line and 'successful placeholder completion' in line for line in logs.output))
-
-    def test_branch_month_disagreement_fails(self):
-        with self.assertRaisesRegex(ValueError, 'same processing_month'):
-            workflow.dag.get_task('validate_publication').python_callable('2024-01-01', '2024-02-01')
+    def test_dispatch_preserves_explicit_month_and_mode(self):
+        from unittest.mock import Mock
+        import docker
+        result = dict(month='2024-02-01', digest='a'*64, mode='validation-only', status='existing-raw-verified')
+        child = Mock(status='exited')
+        child.wait.return_value = {'StatusCode': 0}
+        child.logs.return_value = ('PIPELINE_RESULT '+__import__('json').dumps(result)).encode()
+        client = Mock()
+        client.containers.run.return_value = child
+        names = ['PUBLICATION_BACKEND','PUBLICATION_PROCESSING_ENABLED','PUBLICATION_MIGRATION_SHA256',
+                 'PUBLICATION_DB_HOST','PUBLICATION_DB_PORT','PUBLICATION_DB_PASSWORD',
+                 'CLICKHOUSE_URL','CLICKHOUSE_HOST','CLICKHOUSE_PORT','CLICKHOUSE_USER','CLICKHOUSE_PASSWORD',
+                 'PUBLICATION_CLICKHOUSE_USER','DBT_ENV_SECRET_PUBLICATION_CLICKHOUSE_PASSWORD',
+                 'DBT_ENV_SECRET_CLICKHOUSE_PASSWORD','CLICKHOUSE_DBT_SCHEMA','MINIO_ENDPOINT_URL','MINIO_USER','MINIO_PASSWORD',
+                 'DBT_TARGET_PATH','DBT_LOG_PATH','PUBLICATION_HOST_PROJECT_DIR','PUBLICATION_RUNNER_IMAGE','PUBLICATION_RUNNER_NETWORK']
+        env = {n:'offline' for n in names}
+        env['PUBLICATION_HOST_PROJECT_DIR'] = '/repo'
+        params = dict(processing_month='2024-02-01',validation_only=True)
+        with patch.dict(os.environ,env), patch.object(workflow,'get_current_context',return_value={'params':params}), patch.object(docker,'from_env',return_value=client):
+            self.assertEqual(workflow.dispatch('bronze_to_raw', result), result)
+            args, kw = client.containers.run.call_args
+            self.assertIn('2024-02-01', args[1])
+            self.assertIn('validation-only', args[1])
+            self.assertEqual(kw['volumes']['/repo/data']['mode'], 'ro')
+            self.assertEqual(kw['entrypoint'], ['python','-m','src.airflow_pipeline'])
+            child.wait.return_value = {'StatusCode': 1}
+            with self.assertRaises(RuntimeError):
+                workflow.dispatch('bronze_to_raw', result)
+        child.remove.assert_called()
+        for task in workflow.dag.tasks:
+            self.assertEqual(task.trigger_rule.value, 'all_success')
