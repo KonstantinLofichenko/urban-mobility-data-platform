@@ -117,6 +117,34 @@ numerator/denominator. Never average unweighted group averages/percentages.
 | Demand Patterns | daily business and hourly demand; weekday averages | Reporting month, Pickup date |
 | Geographic Analytics | zone analytics view: top zones, boroughs, performance table | Reporting month, Borough, Pickup zone |
 | Data Quality | daily quality KPIs/trend/month comparison; reason table and supplementary count bars | See below |
+| Historical Trends | monthly eligible trips, total amount, weighted amount/trip, calendar-normalized daily demand and two exclusion rates | History period — reporting months only |
+
+M1.9 extended the verified dataset through December 2024 and added Historical
+Trends to dashboard 2 (tab 16). Questions 59–61 use Query Builder / MBQL over the
+existing daily business Gold model. M1.9.1 adds question 62 for average daily
+demand and question 63 for strict/business exclusion rates; question 56 remains
+on Data Quality and is no longer placed on Historical Trends.
+History period is a Date Range widget mapped to `source_month` on all five history
+charts. Each reporting month is stored as its first day: select June 1–December 31
+for June–December, or clear the filter for all months. Charts stay grouped monthly.
+The single-month Reporting month filter is disconnected from Historical Trends
+and retained on the original four tabs. Pickup date, Borough, Pickup zone and
+Quality reason do not apply to history. The shortened introduction leaves this
+technical filter guidance here rather than occupying chart space.
+Average daily demand divides monthly eligible trips by calendar days, including
+29 for February 2024. The rate question aggregates business and quality Gold by
+month separately before joining, avoiding daily-row multiplication. Strict rate
+is `100 * strict_excluded / source`; business rate is
+`100 * (source - eligible) / source`. Both use the complete source denominator.
+Compact English display columns in Query Builder provide `Jan`–`Dec`, `Jan 15`,
+`Mon`–`Sun` and `00:00`–`23:00` labels while retaining real dates/hours for filters
+and chronological sorting. There is no timezone conversion or warehouse change.
+The saved June-only filter on question 41 was removed with separate approval;
+its SUM and number formatting are unchanged.
+Five-chart checks passed for January–December and June–December; representative
+filters on all four other tabs also passed. All tab and original placement IDs
+are preserved. See [M1.9.1 verification and browser checks](m1.9.1-dashboard-improvements.md).
+See the [full-year results and verification](m1.9-2024-completion.md).
 
 Reporting month always maps to source_month, independently of anomalous pickup
 dates. Pickup zone maps to zone_name and can include multiple IDs with the same

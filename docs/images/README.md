@@ -1,8 +1,9 @@
 # Metabase screenshots
 
-The four original PNGs show the existing Yellow Taxi dashboard filtered to
-**May 2024**. Both README.md and README_RU.md embed these same files directly,
-in the same order, with captions identifying the displayed month.
+Real captures of the existing Yellow Taxi dashboard, shared by both READMEs.
+The first four tabs show **December 2024**; Historical Trends shows
+**June–December 2024**. Data Quality's reason table/bar is filtered to missing
+passenger count; its source and exclusion KPIs retain the full monthly population.
 
 | Tab | Shared PNG |
 | --- | --- |
@@ -10,8 +11,11 @@ in the same order, with captions identifying the displayed month.
 | Demand Patterns | metabase-demand.png |
 | Geographic Analytics | metabase-geography.png |
 | Data Quality | metabase-quality.png |
+| Historical Trends | metabase-history.png |
 
-The screenshots were inspected and preserved without image edits. They contain
-no visible credentials, email addresses, private host paths or browser address bars.
-The four files total approximately 2.4 MiB. Full January–May results and SQL evidence
-are in the [analytics review](../m1.7-analytics-review.md).
+The five PNGs total approximately 2.85 MiB. They were visually inspected without
+image edits: compact date labels and updated titles are visible, with no visible
+credentials, email addresses, private paths or browser address bars.
+
+See the [full-year results](../m1.9-2024-completion.md) and
+[dashboard verification and SQL](../m1.9.1-dashboard-improvements.md).

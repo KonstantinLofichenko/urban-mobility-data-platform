@@ -9,19 +9,20 @@ existing Metabase dashboard.
 
 Source: [NYC TLC Trip Record Data](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page).
 
-**16.79M source records · five months (January–May 2024) · Python / SQL / Airflow /
+**41.17M source records · full year (January–December 2024) · Python / SQL / Airflow /
 ClickHouse / dbt / PostgreSQL / MinIO / Metabase**
 
-| Verified result | January–May 2024 |
+| Verified result | January–December 2024 |
 | --- | ---: |
-| Source records retained in Raw and Silver | **16,792,900** |
-| Business-eligible trips | **16,240,083** |
-| Strict quality-valid trips | **14,835,144** |
-| Total amount for business-eligible trips | **$454,232,300.74** |
+| Source records retained in Raw and Silver | **41,169,720** |
+| Business-eligible trips | **39,700,540** |
+| Strict quality-valid trips | **36,005,420** |
+| Total amount for business-eligible trips | **$1,136,896,937.16** |
 | Business Gold reconciliation | Exact trip totals; revenue within **$0.01** of Silver per month |
 
-Figures are backed by the [five-month analytics review](docs/m1.7-analytics-review.md)
-and [executed SQL evidence](docs/m1.7-analytics-review.sql). Trip amount is the
+Figures are backed by the [full-year reconciliation report](docs/m1.9-2024-completion.md).
+The [five-month analytics review](docs/m1.7-analytics-review.md) and
+[executed SQL evidence](docs/m1.7-analytics-review.sql) preserve the earlier analysis. Trip amount is the
 source `total_amount`, not company profit. This project demonstrates implemented
 local engineering workflows; it does not claim production deployment experience.
 
@@ -35,7 +36,7 @@ flowchart LR
     Raw --> Silver["Silver: dbt trips + quality flags"]
     Silver --> Business["Gold: daily / hourly / pickup-zone"]
     Silver --> Quality["Gold: quality daily / reasons"]
-    Business --> BI["Metabase: existing four-tab dashboard"]
+    Business --> BI["Metabase: existing five-tab dashboard"]
     Quality --> BI
     Airflow["Airflow: manual runs"] --> Runner["Linux publication-runner"]
     PG["PostgreSQL: publication history + locks"] -.-> Runner
@@ -91,57 +92,71 @@ negative total, and pickup outside the source month.
 | Business-eligible | All non-passenger quality checks pass; missing passenger count alone is allowed | Business trip, amount, fare and distance metrics |
 | Strict quality-valid | None of the eight flags is set | Quality reporting |
 
-There are **1,404,939** business-eligible trips that fail only the passenger-count
+There are **3,695,120** business-eligible trips that fail only the passenger-count
 requirement. Distinct excluded trips are counted once; per-reason counts overlap
 and must not be added together. Quality KPIs retain anomalous pickup dates, while
 the labelled in-month quality trend deliberately excludes out-of-month dates.
 
-## Selected findings
+## Selected full-year findings
 
-- May's eligible trip volume is **26.08% above January**; total trip amount is
-  **33.71% higher**, with amount per eligible trip rising from **$27.33 to $28.99**.
-- April has **0.75% fewer** eligible trips than March but **2.56% more per day**;
-  comparing 30-day and 31-day totals alone obscures that difference.
-- JFK contributes **4.40% of eligible pickups** and **12.96% of business trip amount**.
-- Missing passenger count is the leading strict-quality flag: **1,565,204 records**.
-  It does not automatically remove an otherwise eligible trip from business analytics.
+- October has the highest monthly business demand: **3,681,369 eligible trips**
+  and **$108,154,584.82** in total trip amount; August has the lowest eligible
+  volume at **2,866,688**. These observations do not establish seasonality or causes.
+- December exceeds January by **22.64%** in eligible trips and **31.80%** in
+  total trip amount. Amount per eligible trip rises from **$27.33 to $29.37**.
+- Calendar-normalized demand peaks in October at **118,753.84 eligible trips/day**.
+  February averages **100,030.72** over **29 calendar days**; comparisons use
+  calendar days rather than the number of dates with records.
+- Full-year strict-quality exclusion is **12.54%**, versus **3.57%** business
+  exclusion. The **3,695,120-trip** difference is eligible for business analytics
+  but fails the passenger-count requirement of strict quality.
 
 These are descriptive findings, not causal explanations or statistical-significance
-claims. Definitions, monthly KPIs and query references are in the
-[analytics review](docs/m1.7-analytics-review.md).
+claims. Monthly values and reconciliation are in the
+[full-year report](docs/m1.9-2024-completion.md); calendar-demand and exclusion-rate
+calculations have [independent SQL evidence](docs/m1.9.1-dashboard-validation.sql).
 
 ## Metabase dashboard
 
-The existing **Yellow Taxi — Business Analytics** dashboard contains four tabs,
-19 saved questions and 20 chart placements. Five-month coverage and all 100
-reporting-month/card combinations were checked against SQL results.
+The existing **Yellow Taxi — Business Analytics** dashboard contains five tabs,
+24 saved questions and 25 chart placements. **Historical Trends** compares all
+12 reporting months using Query Builder questions and existing Gold aggregates.
+Its five charts passed full-year and June–December filter checks. The earlier
+January–May review verified all 100 reporting-month/card combinations.
 
-The screenshots below show **May 2024**, one month from the verified January–May
-dataset. Both language versions use the same four original PNG files.
+The first four screenshots show **December 2024**; Historical Trends shows
+**June–December 2024**. Both language versions use the same five PNG files.
 
 ### Overview
 
-Business-eligible KPIs and daily trends — May 2024.
+Business-eligible KPIs and daily trends — December 2024.
 
-![Metabase Overview — May 2024](docs/images/metabase-overview.png)
+![Metabase Overview — December 2024](docs/images/metabase-overview.png)
 
 ### Demand Patterns
 
-Hourly distribution, daily trends and average daily trips by weekday — May 2024.
+Hourly distribution, daily trends and average daily trips by weekday — December 2024.
 
-![Metabase Demand Patterns — May 2024](docs/images/metabase-demand.png)
+![Metabase Demand Patterns — December 2024](docs/images/metabase-demand.png)
 
 ### Geographic Analytics
 
-Pickup zones, boroughs and zone performance — May 2024.
+Pickup zones, boroughs and zone performance — December 2024.
 
-![Metabase Geographic Analytics — May 2024](docs/images/metabase-geography.png)
+![Metabase Geographic Analytics — December 2024](docs/images/metabase-geography.png)
 
 ### Data Quality
 
-Source totals, strict quality validity and overlapping exclusion reasons — May 2024.
+Source totals and strict quality validity — December 2024. The reason table and bars
+are filtered to missing passenger count; monthly KPIs retain all source trips.
 
-![Metabase Data Quality — May 2024](docs/images/metabase-quality.png)
+![Metabase Data Quality — December 2024](docs/images/metabase-quality.png)
+
+### Historical Trends
+
+Monthly demand, trip amounts, average daily trips and quality exclusion rates — June–December 2024.
+
+![Metabase Historical Trends — June–December 2024](docs/images/metabase-history.png)
 
 ## Run locally
 
