@@ -1,89 +1,200 @@
 # Urban Mobility Data Platform
 
-Data flow: **Bronze (MinIO) → Raw (ClickHouse) → Silver (dbt) → Gold (dbt) → Metabase**.
-M1.5 — Gold Analytics Layer and Metabase BI Dashboard is complete for January and
-February 2024. M1.6.1 adds a validated Airflow placeholder skeleton.
+**English** · [Русский](README_RU.md)
 
-## Implemented pipeline
+A Data Engineering portfolio project that turns monthly NYC Yellow Taxi Parquet
+files into reconciled business and data-quality analytics. Built and validated in
+a **local Docker environment**, with a working manual Airflow pipeline and an
+existing Metabase dashboard.
 
-- Bronze preserves source Parquet and manifests; controlled publication loads
-  partitioned Raw in ClickHouse. See the [publication/recovery runbook](docs/m1.2-publication.md).
-- Silver retains every source trip and all eight quality flags. Guarded monthly
-  processing and acceptance are described in the [M1.4 closeout](docs/m1.4-closeout.md).
-- Gold provides the taxi-zone dimension, daily/hourly/pickup-zone business
-  aggregates, a zone presentation view, and daily/monthly-reason quality aggregates.
-  Business metrics use trips with no quality flags. Quality metrics retain all
-  trips; a trip is excluded once even when its individual reason counts overlap.
-- Metabase provides **Yellow Taxi — Business Analytics** with Overview, Demand
-  Patterns, Geographic Analytics and Data Quality tabs. All saved questions are
-  editable through the graphical Query Builder (MBQL), with no native SQL questions.
+Source: [NYC TLC Trip Record Data](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page).
 
-| Reporting month | Source trips | Valid trips | Excluded trips |
-| --- | ---: | ---: | ---: |
-| January 2024 | 2,964,624 | 2,753,761 | 210,863 |
-| February 2024 | 3,007,526 | 2,751,996 | 255,530 |
-| Combined | 5,972,150 | 5,505,757 | 466,393 |
+**16.79M source records · five months (January–May 2024) · Python / SQL / Airflow /
+ClickHouse / dbt / PostgreSQL / MinIO / Metabase**
 
-Deployment and both monthly replay checks are accepted. See the
-[M1.5 final review](docs/m1.5-closeout.md), [business Gold contract](docs/m1.5-gold.md),
-[business deployment evidence](docs/m1.5-gold-deployment-acceptance.md), and
-[quality analytics acceptance](docs/m1.5-quality-analytics.md).
+| Verified result | January–May 2024 |
+| --- | ---: |
+| Source records retained in Raw and Silver | **16,792,900** |
+| Business-eligible trips | **16,240,083** |
+| Strict quality-valid trips | **14,835,144** |
+| Total amount for business-eligible trips | **$454,232,300.74** |
+| Business Gold reconciliation | Exact trip totals; revenue within **$0.01** of Silver per month |
 
-## Local BI operation
+Figures are backed by the [five-month analytics review](docs/m1.7-analytics-review.md)
+and [executed SQL evidence](docs/m1.7-analytics-review.sql). Trip amount is the
+source `total_amount`, not company profit. This project demonstrates implemented
+local engineering workflows; it does not claim production deployment experience.
 
-Requires Docker Desktop and the existing configured ClickHouse/MinIO stack;
-Python 3.12 and the repository requirements support the dbt/test workflows.
-Keep real credentials in ignored `.env`; `.env.example` contains placeholders.
-Do not overwrite an existing `.env` with the example.
+## Architecture
+
+```mermaid
+flowchart LR
+    TLC["NYC TLC monthly Parquet"] --> Download["Python download + SHA-256"]
+    Download -->|approved publication| Bronze["Bronze: MinIO files + manifests"]
+    Bronze --> Raw["Raw: ClickHouse monthly partitions"]
+    Raw --> Silver["Silver: dbt trips + quality flags"]
+    Silver --> Business["Gold: daily / hourly / pickup-zone"]
+    Silver --> Quality["Gold: quality daily / reasons"]
+    Business --> BI["Metabase: existing four-tab dashboard"]
+    Quality --> BI
+    Airflow["Airflow: manual runs"] --> Runner["Linux publication-runner"]
+    PG["PostgreSQL: publication history + locks"] -.-> Runner
+    Runner -.-> Download
+    Runner -.-> Raw
+    Runner -.-> Silver
+    Runner -.-> Business
+    Runner -.-> Quality
+```
+
+Airflow executes **download → source check → Bronze/Raw → Silver → parallel business
+and quality Gold → final validation**. A separate preparation run generates the
+publication plan; processing requires the operator to approve its exact manifest
+SHA-256 in a subsequent run. PostgreSQL coordinates Raw/Silver publication and
+records operations; Gold shares source locks without introducing another ledger.
+
+| Technology | Implemented role |
+| --- | --- |
+| Python, requests, PyArrow | Streaming downloads, full Parquet validation, checksums and source/readback comparison |
+| MinIO, Parquet | Persistent Bronze source files and manifests |
+| ClickHouse, SQL | Partitioned warehouse, validation queries and analytical aggregations |
+| dbt Core + ClickHouse adapter | Silver models and monthly incremental Gold partition replacement |
+| PostgreSQL, Psycopg | Publication state, operation reservations and advisory locks |
+| Apache Airflow, Docker Compose | Manual orchestration; existing Linux runner image pinned by immutable ID |
+| Metabase | Business and quality analytics through saved Query Builder questions |
+
+## Engineering work demonstrated
+
+- **Safe ingestion and replay:** reuse valid downloads, publish through validated
+  staging, detect identical sources and verify Raw before reporting a skip.
+- **Traceable publication:** canonical manifests, checksums, recorded query IDs,
+  explicit approval, operation state transitions and reconciliation after uncertainty.
+- **Complete-month transformations:** `insert_overwrite` partitions by
+  `source_month`, guarded Silver processing, and checks for changes to unrelated months.
+- **Data integrity:** Raw/Silver counts and identifiers, full-row source/readback
+  checks, business daily/hourly/zone totals and strict quality reconciliation.
+- **Operational boundaries:** separate workload identities, task-scoped Gold
+  credentials, manual scheduling, zero automatic retries and documented recovery.
+  The scheduler's Docker socket is an explicit local-development trust boundary.
+
+See the [end-to-end runbook](docs/m1.6.6-airflow-end-to-end.md),
+[publication contracts](docs/m1.6-postgres-coordinator.md) and
+[Silver safeguards](docs/m1.4-silver-safeguards.md).
+
+## Two quality definitions, one retained source population
+
+Silver retains **every source trip** and eight quality flags: invalid duration,
+zero/extreme distance, suspicious speed, missing passenger count, negative fare,
+negative total, and pickup outside the source month.
+
+| Population | Rule | Use |
+| --- | --- | --- |
+| Business-eligible | All non-passenger quality checks pass; missing passenger count alone is allowed | Business trip, amount, fare and distance metrics |
+| Strict quality-valid | None of the eight flags is set | Quality reporting |
+
+There are **1,404,939** business-eligible trips that fail only the passenger-count
+requirement. Distinct excluded trips are counted once; per-reason counts overlap
+and must not be added together. Quality KPIs retain anomalous pickup dates, while
+the labelled in-month quality trend deliberately excludes out-of-month dates.
+
+## Selected findings
+
+- May's eligible trip volume is **26.08% above January**; total trip amount is
+  **33.71% higher**, with amount per eligible trip rising from **$27.33 to $28.99**.
+- April has **0.75% fewer** eligible trips than March but **2.56% more per day**;
+  comparing 30-day and 31-day totals alone obscures that difference.
+- JFK contributes **4.40% of eligible pickups** and **12.96% of business trip amount**.
+- Missing passenger count is the leading strict-quality flag: **1,565,204 records**.
+  It does not automatically remove an otherwise eligible trip from business analytics.
+
+These are descriptive findings, not causal explanations or statistical-significance
+claims. Definitions, monthly KPIs and query references are in the
+[analytics review](docs/m1.7-analytics-review.md).
+
+## Metabase dashboard
+
+The existing **Yellow Taxi — Business Analytics** dashboard contains four tabs,
+19 saved questions and 20 chart placements. Five-month coverage and all 100
+reporting-month/card combinations were checked against SQL results.
+
+The screenshots below show **May 2024**, one month from the verified January–May
+dataset. Both language versions use the same four original PNG files.
+
+### Overview
+
+Business-eligible KPIs and daily trends — May 2024.
+
+![Metabase Overview — May 2024](docs/images/metabase-overview.png)
+
+### Demand Patterns
+
+Hourly distribution, daily trends and average daily trips by weekday — May 2024.
+
+![Metabase Demand Patterns — May 2024](docs/images/metabase-demand.png)
+
+### Geographic Analytics
+
+Pickup zones, boroughs and zone performance — May 2024.
+
+![Metabase Geographic Analytics — May 2024](docs/images/metabase-geography.png)
+
+### Data Quality
+
+Source totals, strict quality validity and overlapping exclusion reasons — May 2024.
+
+![Metabase Data Quality — May 2024](docs/images/metabase-quality.png)
+
+## Run locally
+
+Requires Docker / Docker Compose and Python 3.12 for host-side Python workflows.
+Data, secrets, database state and dashboard definitions are not bundled with a
+fresh clone. Dashboard definitions persist in Metabase's PostgreSQL database.
+
+For a new checkout, copy `.env.example` to an ignored `.env` **only if `.env` does
+not already exist**, and supply your own private credentials. Install the existing
+Python dependencies if using host-side tooling:
+
+```sh
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+```
+
+Follow the documented [Airflow/bootstrap setup](docs/m1.6-airflow.md),
+[PostgreSQL provisioning](docs/m1.6-postgres-provisioning.md) and
+[restricted-account configuration](docs/m1.6.2c-processing-account-setup.md).
+These include explicit initialization/activation boundaries; the example environment
+starts with publication processing disabled. Historical milestone reports record
+their state at the time; the current processing workflow is the end-to-end runbook.
+Do not use the legacy SQLite load commands after PostgreSQL cutover.
+
+On an **already configured stack**, preserve existing service state:
 
 ```sh
 docker compose config -q
 docker compose up -d --no-deps --no-recreate metabase-postgres metabase
-# Stop only BI; preserve application metadata and existing data services:
-docker compose stop metabase metabase-postgres
 ```
 
-Metabase: http://localhost:3000. Dashboard: http://localhost:3000/dashboard/2.
-[Setup, Query Builder editing, filters, synchronization and backup/recovery](docs/metabase.md)
-are documented separately. Existing ClickHouse and MinIO services must not be
-recreated by a broad stack update without review. Metadata-only MCP uses its own
-account; see the [MCP guide](docs/clickhouse-mcp.md).
-
-## Operational limits
-
-Gold uses complete-month `insert_overwrite` partitions keyed by `source_month`.
-Updates across aggregate models are not transactional as a group. Empty valid-trip
-months need special handling; do not assume an empty replacement clears old data.
-Keep source writers stable and use explicit approved model/month selections.
-Dashboard definitions currently live in persistent Metabase PostgreSQL and are
-not version-controlled. Back up that application database; JSON export/import
-scripts are intentionally out of scope. Pipeline orchestration remains M1.6 work.
-
-## Load a local monthly Yellow Taxi file
+Local UIs: [Airflow](http://localhost:8080) and
+[Metabase dashboard](http://localhost:3000/dashboard/2); these are local addresses,
+not public demo links. Use the Airflow UI for preparation and separately approved
+processing as described in the [current runbook](docs/m1.6.6-airflow-end-to-end.md).
+Keep the DAG paused outside manual runs. After rebuilding the runner, use the
+[one-command image update](docs/m1.6.7-runner-image-updates.md) while the DAG is idle:
 
 ```sh
-uv run --no-project python -m src.load_yellow_taxi --source-file yellow_tripdata_2024-02.parquet --dry-run
-# After reviewing the plan, execute manually and confirm the displayed digest:
-uv run --no-project python -m src.load_yellow_taxi --source-file yellow_tripdata_2024-02.parquet
+./scripts/rebuild-publication-runner.py
 ```
 
-The command handles SHA-256, immutable MinIO Bronze upload, manifests, validated
-staging, monthly Raw publication and ledger completion. Existing connection and
-coordinator configuration is reused. `--force` requests reprocessing but retains
-explicit publication approval and recovery guards. See the
-[single-command ingestion guide](docs/load-yellow-taxi.md) for prerequisites,
-idempotency, noninteractive approval and recovery. The February CLI load was
-previously reported successful; this review does not rerun live ingestion.
+## Documentation and limits
 
+- [Five-month KPI review](docs/m1.7-analytics-review.md) and [SQL evidence](docs/m1.7-analytics-review.sql)
+- [Airflow preparation, processing and recovery](docs/m1.6.6-airflow-end-to-end.md)
+- [Gold business models](docs/m1.5-gold.md) and [quality analytics](docs/m1.5-quality-analytics.md)
+- [Metabase setup, filter scopes and persistence](docs/metabase.md)
+- [Metadata-only ClickHouse MCP](docs/clickhouse-mcp.md)
+- [Focused runtime tests](tests/test_airflow_pipeline.py) and [Gold reconciliation tests](tests/test_gold_pipeline.py)
 
-## M1.6.1 — Airflow skeleton
-
-An optional `orchestration` Compose profile defines pinned Airflow 3 API,
-scheduler/LocalExecutor and DAG-processor services. The manual-only
-`yellow_taxi_monthly_pipeline` has six log-only tasks; it does not invoke ingestion,
-dbt or data modification. Existing default services remain unchanged. See the
-[Airflow setup, approval boundary and safe validation guide](docs/m1.6-airflow.md).
-The dedicated PostgreSQL database/role was provisioned after approval. The manual
-February 2024 run passed all six tasks; logs and history survived an Airflow restart.
-UI: http://localhost:8080, user `airflow_admin`; password is in ignored `.env`
-under `AIRFLOW_ADMIN_PASSWORD`. Real pipeline integration remains future work.
+Gold model updates are not one transaction across all aggregates. Empty eligible
+months need explicit reconciliation; an empty result does not guarantee old
+partitions are cleared. Failed or uncertain work requires inspection before a
+manual retry. This is a local batch-processing portfolio, without production SLA,
+streaming, high-availability or automated disaster-recovery claims.
