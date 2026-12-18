@@ -33,7 +33,7 @@ class GoldPipelineTests(unittest.TestCase):
                 gold.verify_gold(Mock(),'2024-04-01',counts(),'gold_business')
 
     def test_flag_definitions_match_existing_models(self):
-        root=Path('/workspace')
+        root=Path(__file__).resolve().parents[1]
         sql=(root/'dbt/models/intermediate/int_yellow_taxi_valid_trips.sql').read_text()
         predicate=sql.split('WHERE NOT',1)[1]
         self.assertNotIn('is_missing_passenger_count',predicate)

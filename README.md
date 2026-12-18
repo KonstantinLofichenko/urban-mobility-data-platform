@@ -2,6 +2,8 @@
 
 **English** · [Русский](README_RU.md)
 
+[![CI](https://github.com/KonstantinLofichenko/urban-mobility-data-platform/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KonstantinLofichenko/urban-mobility-data-platform/actions/workflows/ci.yml)
+
 A Data Engineering portfolio project that turns monthly NYC Yellow Taxi Parquet
 files into reconciled business and data-quality analytics. Built and validated in
 a **local Docker environment**, with a working manual Airflow pipeline and an
@@ -198,6 +200,31 @@ Keep the DAG paused outside manual runs. After rebuilding the runner, use the
 ```sh
 ./scripts/rebuild-publication-runner.py
 ```
+
+## CI and controlled delivery
+
+GitHub Actions checks Python syntax, focused correctness lint, existing synthetic
+and disposable-PostgreSQL tests, the real Airflow DAG import, offline dbt parsing,
+a documented SQLFluff model scope, Compose configuration and the publication-runner
+image build. Hosted runners receive no local platform credentials or datasets.
+
+For equivalent local checks, use a clean checkout and Python 3.12:
+
+```sh
+python3.12 -m venv .venv-ci
+.venv-ci/bin/python -m pip install -r requirements-ci.txt
+.venv-ci/bin/python -m pytest -q tests --ignore=tests/mcp --ignore=tests/airflow/test_monthly_dag.py
+```
+
+Docker Compose must be installed; PostgreSQL tests start only disposable test
+databases. The [CI guide](docs/guides/m2.1-ci-cd.md) includes the remaining commands,
+SQL/dbt limitations and checks that still require an authorized local environment.
+
+**CI** validates changes. Explicit `vMAJOR.MINOR.PATCH` tags also validate a versioned
+image build. **Image delivery** to GHCR is not enabled; built images are temporary
+runner-local outputs. **Deployment** remains a separate manual local operation
+using the existing image-update script. CI never deploys to the Mac or processes data.
+The main-branch badge becomes available after this workflow is merged.
 
 ## Documentation and limits
 

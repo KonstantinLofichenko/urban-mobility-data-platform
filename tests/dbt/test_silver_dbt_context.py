@@ -34,6 +34,8 @@ class ActualDbtContextRegression(unittest.TestCase):
             shutil.copyfile(ROOT / 'dbt/profiles.yml.example', profiles / 'profiles.yml')
         cls.environment = patch.dict(os.environ, {
             'CLICKHOUSE_USER': 'offline', 'DBT_ENV_SECRET_CLICKHOUSE_PASSWORD': 'offline',
+            'PUBLICATION_CLICKHOUSE_USER': 'offline',
+            'DBT_ENV_SECRET_PUBLICATION_CLICKHOUSE_PASSWORD': 'offline',
             'CLICKHOUSE_DBT_SCHEMA': 'mobility_dbt',
             'M14_SILVER_PREFLIGHT': json.dumps(dict(month='2024-02-01', schema='mobility_dbt',
                                                   raw_digest='a'*64, nonce='b'*32,

@@ -23,7 +23,9 @@ from psycopg.conninfo import make_conninfo
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_publish_yellow_taxi as fixtures
 from test_load_yellow_taxi import S3
-from dbt.test_silver_launcher import FakeClickHouse as SilverFixture
+# Keep test fixtures separate from the installed dbt package under pytest.
+sys.path.insert(0, str(Path(__file__).resolve().parent / 'dbt'))
+from test_silver_launcher import FakeClickHouse as SilverFixture
 from src import load_yellow_taxi as loader, run_silver as silver
 from src import postgres_launchers as launchers, publication_state
 from src.postgres_coordinator import Coordinator, CoordinatorError, UncertainOutcome

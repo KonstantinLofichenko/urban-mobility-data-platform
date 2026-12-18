@@ -1,0 +1,15 @@
+# Direct CI dependencies; runtime constraints remain authoritative.
+-r requirements.txt
+-r requirements-coordinator-test.txt
+boto3==1.44.3
+pyarrow==24.0.0
+requests==2.34.2
+python-dotenv==1.2.4
+psycopg[binary]==3.3.9
+dbt-core==1.11.17
+dbt-clickhouse==1.10.3
+pytest==9.2.0
+ruff==0.17.8
+sqlfluff==4.6.1
+sqlfluff-templater-dbt==4.6.1
+PyYAML==6.0.3

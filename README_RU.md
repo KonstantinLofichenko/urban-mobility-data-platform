@@ -2,6 +2,8 @@
 
 [English](README.md) · **Русский**
 
+[![CI](https://github.com/KonstantinLofichenko/urban-mobility-data-platform/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KonstantinLofichenko/urban-mobility-data-platform/actions/workflows/ci.yml)
+
 Проект по Data Engineering для портфолио: полный цикл обработки ежемесячных данных
 NYC Yellow Taxi — от исходных Parquet-файлов до согласованных бизнес-витрин и
 аналитики качества. Реализован и проверен **в локальном Docker-окружении**:
@@ -203,6 +205,32 @@ docker compose up -d --no-deps --no-recreate metabase-postgres metabase
 ```sh
 ./scripts/rebuild-publication-runner.py
 ```
+
+## CI и контролируемая доставка
+
+GitHub Actions проверяет синтаксис Python, отдельные правила корректности Ruff,
+существующие тесты на синтетических данных и временном PostgreSQL, импорт реального
+Airflow DAG, разбор dbt без подключения к хранилищу, документированный набор моделей
+SQLFluff, конфигурацию Compose и сборку publication-runner. Локальные учётные данные
+и датасеты в GitHub Actions не передаются.
+
+Для аналогичной локальной проверки используйте чистый клон и Python 3.12:
+
+```sh
+python3.12 -m venv .venv-ci
+.venv-ci/bin/python -m pip install -r requirements-ci.txt
+.venv-ci/bin/python -m pytest -q tests --ignore=tests/mcp --ignore=tests/airflow/test_monthly_dag.py
+```
+
+Нужен Docker Compose; PostgreSQL-тесты запускают только временные тестовые базы.
+Остальные команды, ограничения проверки SQL/dbt и проверки, требующие согласованного
+локального окружения, описаны в [инструкции CI](docs/guides/m2.1-ci-cd.md).
+
+**CI** проверяет изменения. Явный тег `vMAJOR.MINOR.PATCH` дополнительно проверяет
+сборку версионированного образа. **Доставка образов** в GHCR не включена: результаты
+сборки существуют только во временном runner. **Развёртывание** выполняется отдельно,
+вручную и локально, существующим скриптом обновления образа. CI не развёртывает сервисы
+на Mac и не обрабатывает данные. Статус ветки main появится на значке после слияния workflow.
 
 ## Документация и ограничения
 

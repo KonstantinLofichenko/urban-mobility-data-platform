@@ -29,12 +29,14 @@ class MetabaseComposeTests(unittest.TestCase):
         self.assertIn('minio_data', self.config['volumes'])
         self.assertIn('clickhouse_data', self.config['volumes'])
 
-    def test_localhost_and_internal_metadata_storage(self):
+    def test_localhost_ports_and_persistent_metadata_storage(self):
         services = self.config['services']
         port, = services['metabase']['ports']
         self.assertEqual((port['host_ip'], str(port['published']), port['target']), ('127.0.0.1', '3000', 3000))
         pg = services['metabase-postgres']
-        self.assertFalse(pg.get('ports'))
+        pg_port, = pg['ports']
+        self.assertEqual((pg_port['host_ip'], str(pg_port['published']), pg_port['target']),
+                         ('127.0.0.1', '15432', 5432))
         mount, = pg['volumes']
         self.assertEqual((mount['type'], mount['source'], mount['target']),
                          ('volume', 'metabase_postgres_data', '/var/lib/postgresql/data'))

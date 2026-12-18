@@ -1,0 +1,14 @@
+urban_mobility:
+  target: dev
+  outputs:
+    dev:
+      type: clickhouse
+      driver: http
+      host: 127.0.0.1
+      port: 1
+      user: ci_offline
+      password: ci_offline
+      schema: mobility_dbt
+      threads: 1
+      connect_timeout: 1
+      send_receive_timeout: 1

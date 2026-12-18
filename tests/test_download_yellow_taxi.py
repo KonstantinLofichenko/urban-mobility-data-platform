@@ -43,7 +43,7 @@ class DownloadTests(unittest.TestCase):
         with patch.object(downloader.requests, 'get', return_value=self.response()) as get:
             first = downloader.download('2024-04-01', self.directory)
         get.assert_called_once()
-        self.assertEqual(first['source_file'], str(self.target))
+        self.assertEqual(first['source_file'], str(self.target.resolve()))
         self.assertEqual(first['rows'], 2)
         self.assertEqual(first['source_sha256'], hashlib.sha256(self.content).hexdigest())
         with patch.object(downloader.requests, 'get', side_effect=AssertionError('No HTTP on reuse')):
