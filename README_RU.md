@@ -20,9 +20,9 @@ ClickHouse / dbt / PostgreSQL / MinIO / Metabase**
 | Сумма платежей по поездкам для бизнес-аналитики | **$1 136 896 937,16** |
 | Сверка бизнес-витрин Gold с Silver | Количество совпадает точно; расхождение сумм — менее **$0,01** за месяц |
 
-Источник цифр — [отчёт о сверке полного года](docs/m1.9-2024-completion.md).
-[Обзор пяти месяцев](docs/m1.7-analytics-review.md) и
-[выполненные SQL-запросы](docs/m1.7-analytics-review.sql) сохраняют результаты предыдущего этапа. Сумма платежей — поле
+Источник цифр — [отчёт о сверке полного года](docs/guides/m1.9-2024-completion.md).
+[Обзор пяти месяцев](docs/guides/m1.7-analytics-review.md) и
+[выполненные SQL-запросы](docs/sql/m1.7-analytics-review.sql) сохраняют результаты предыдущего этапа. Сумма платежей — поле
 `total_amount`, а не прибыль компании. Проект демонстрирует реализованные
 инженерные решения в локальной среде; опыт промышленной эксплуатации не заявляется.
 
@@ -80,9 +80,9 @@ Airflow выполняет **загрузку → проверку источн�
   по восстановлению. Docker socket планировщика — явно принятая граница доверия
   локальной среды разработки.
 
-Подробнее: [рабочий сценарий Airflow](docs/m1.6.6-airflow-end-to-end.md),
-[контракты координатора](docs/m1.6-postgres-coordinator.md),
-[защитные проверки Silver](docs/m1.4-silver-safeguards.md).
+Подробнее: [рабочий сценарий Airflow](docs/guides/m1.6.6-airflow-end-to-end.md),
+[контракты координатора](docs/guides/m1.6-postgres-coordinator.md),
+[защитные проверки Silver](docs/guides/m1.4-silver-safeguards.md).
 
 ## Бизнес-аналитика и строгая проверка качества
 
@@ -118,8 +118,8 @@ Silver сохраняет **все исходные поездки** и восе
 
 Это описательные результаты, а не доказательство причин или статистической
 значимости. Помесячные значения и сверки приведены в
-[годовом отчёте](docs/m1.9-2024-completion.md), расчёты дневного спроса и долей
-исключений — в [независимых SQL-проверках](docs/m1.9.1-dashboard-validation.sql).
+[годовом отчёте](docs/guides/m1.9-2024-completion.md), расчёты дневного спроса и долей
+исключений — в [независимых SQL-проверках](docs/sql/m1.9.1-dashboard-validation.sql).
 
 ## Дашборд Metabase
 
@@ -177,9 +177,9 @@ python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 ```
 
-Настройка описана в инструкциях по [Airflow и инициализации](docs/m1.6-airflow.md),
-[PostgreSQL](docs/m1.6-postgres-provisioning.md) и
-[учётным записям обработки](docs/m1.6.2c-processing-account-setup.md).
+Настройка описана в инструкциях по [Airflow и инициализации](docs/guides/m1.6-airflow.md),
+[PostgreSQL](docs/guides/m1.6-postgres-provisioning.md) и
+[учётным записям обработки](docs/guides/m1.6.2c-processing-account-setup.md).
 Пример окружения отключает публикацию по умолчанию; инициализация и активация
 выполняются по документированным процедурам. Отчёты прошлых этапов отражают состояние
 на момент их выполнения. Актуальный порядок обработки приведён в рабочем сценарии
@@ -195,9 +195,9 @@ docker compose up -d --no-deps --no-recreate metabase-postgres metabase
 Локальные интерфейсы: [Airflow](http://localhost:8080) и
 [дашборд Metabase](http://localhost:3000/dashboard/2). Это адреса локального
 окружения, а не публичная демонстрация. Подготовку и отдельно согласованную обработку
-запускайте через UI по [актуальной инструкции](docs/m1.6.6-airflow-end-to-end.md).
+запускайте через UI по [актуальной инструкции](docs/guides/m1.6.6-airflow-end-to-end.md).
 Между ручными запусками DAG остаётся на паузе. Для обновления образа runner и его
-неизменяемой ссылки в Airflow используйте [скрипт](docs/m1.6.7-runner-image-updates.md)
+неизменяемой ссылки в Airflow используйте [скрипт](docs/guides/m1.6.7-runner-image-updates.md)
 при отсутствии активной обработки:
 
 ```sh
@@ -206,11 +206,11 @@ docker compose up -d --no-deps --no-recreate metabase-postgres metabase
 
 ## Документация и ограничения
 
-- [Обзор KPI за пять месяцев](docs/m1.7-analytics-review.md) и [SQL-проверки](docs/m1.7-analytics-review.sql)
-- [Подготовка, обработка и восстановление Airflow](docs/m1.6.6-airflow-end-to-end.md)
-- [Бизнес-модели Gold](docs/m1.5-gold.md) и [аналитика качества](docs/m1.5-quality-analytics.md)
-- [Metabase: настройка, фильтры, сохранение состояния](docs/metabase.md)
-- [ClickHouse MCP для метаданных](docs/clickhouse-mcp.md)
+- [Обзор KPI за пять месяцев](docs/guides/m1.7-analytics-review.md) и [SQL-проверки](docs/sql/m1.7-analytics-review.sql)
+- [Подготовка, обработка и восстановление Airflow](docs/guides/m1.6.6-airflow-end-to-end.md)
+- [Бизнес-модели Gold](docs/guides/m1.5-gold.md) и [аналитика качества](docs/guides/m1.5-quality-analytics.md)
+- [Metabase: настройка, фильтры, сохранение состояния](docs/guides/metabase.md)
+- [ClickHouse MCP для метаданных](docs/guides/clickhouse-mcp.md)
 - [Тесты runtime](tests/test_airflow_pipeline.py) и [тесты сверки Gold](tests/test_gold_pipeline.py)
 
 Обновления разных Gold-моделей не объединены в одну транзакцию. Пустой месяц требует

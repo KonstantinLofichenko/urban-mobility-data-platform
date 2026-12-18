@@ -17,5 +17,5 @@ The five PNGs total approximately 2.85 MiB. They were visually inspected without
 image edits: compact date labels and updated titles are visible, with no visible
 credentials, email addresses, private paths or browser address bars.
 
-See the [full-year results](../m1.9-2024-completion.md) and
-[dashboard verification and SQL](../m1.9.1-dashboard-improvements.md).
+See the [full-year results](../guides/m1.9-2024-completion.md) and
+[dashboard verification and SQL](../guides/m1.9.1-dashboard-improvements.md).

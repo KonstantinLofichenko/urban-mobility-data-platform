@@ -6,19 +6,19 @@ The implemented pipeline is `stg_yellow_taxi` → `int_yellow_taxi_quality` →
 monthly incremental MergeTree table using `insert_overwrite`. Anomalies remain
 present and receive quality flags. Initial creation and incremental runs require
 a validated `processing_month` supplied by the
-[guarded launcher](../docs/m1.4-silver-safeguards.md); full refresh is disabled.
+[guarded launcher](../docs/guides/m1.4-silver-safeguards.md); full refresh is disabled.
 The launcher checks the existing Raw ledger/nonempty partition before dbt and
 validates Silver afterward. Direct main-model runs require its per-run marker. The code change alone
 does not authorize a live run: follow the
-[M1.4 shadow migration and monthly runbook](../docs/m1.4-incremental-silver.md).
+[M1.4 shadow migration and monthly runbook](../docs/guides/m1.4-incremental-silver.md).
 
-See [pipeline and field definitions](../docs/m1.3-silver-layer.md) and the
-[acceptance review](../docs/m1.3-acceptance-review.md) for exact metric/flag
+See [pipeline and field definitions](../docs/guides/m1.3-silver-layer.md) and the
+[acceptance review](../docs/guides/m1.3-acceptance-review.md) for exact metric/flag
 semantics, observed test results, reconciliation and limitations. M1.2 ingestion
 and publication remain separate. This documentation review did not build models
 or change raw data.
 
-See the [M1.4 final acceptance and cleanup record](../docs/m1.4-closeout.md)
+See the [M1.4 final acceptance and cleanup record](../docs/guides/m1.4-closeout.md)
 for the verified guarded live run and final Git scope.
 
 ## Layout
@@ -163,18 +163,18 @@ Daily, hourly and pickup-zone aggregates plus a zone analytics view are defined
 in `models/gold/`. They use the existing ephemeral valid-trip policy and require
 an explicit `processing_month` for complete-month processing. January and February
 2024 are deployed with both monthly replays verified; see the
-[deployment acceptance](../docs/m1.5-gold-deployment-acceptance.md) and
-[KPI definitions and runbook](../docs/m1.5-gold.md) before selecting these models.
+[deployment acceptance](../docs/guides/m1.5-gold-deployment-acceptance.md) and
+[KPI definitions and runbook](../docs/guides/m1.5-gold.md) before selecting these models.
 Do not run a broad build or rebuild Silver as part of Gold processing.
 
 ## M1.5 quality aggregates
 
 All-source daily quality and monthly overlapping reason counts are deployed for
-January/February 2024. See the [quality data contract and acceptance](../docs/m1.5-quality-analytics.md)
+January/February 2024. See the [quality data contract and acceptance](../docs/guides/m1.5-quality-analytics.md)
 for preflight guards, denominator rules, replay evidence and dashboard mappings.
 
 For milestone status, final validation and the scoped commit boundary, see the
-[M1.5 final review](../docs/m1.5-closeout.md). Future orchestration is deferred to
+[M1.5 final review](../docs/guides/m1.5-closeout.md). Future orchestration is deferred to
 M1.6; multi-model Gold updates are not transactional as a group.
 
 Final non-destructive M1.5 validation used a temporary profile with

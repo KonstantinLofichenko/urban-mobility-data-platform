@@ -20,9 +20,9 @@ ClickHouse / dbt / PostgreSQL / MinIO / Metabase**
 | Total amount for business-eligible trips | **$1,136,896,937.16** |
 | Business Gold reconciliation | Exact trip totals; revenue within **$0.01** of Silver per month |
 
-Figures are backed by the [full-year reconciliation report](docs/m1.9-2024-completion.md).
-The [five-month analytics review](docs/m1.7-analytics-review.md) and
-[executed SQL evidence](docs/m1.7-analytics-review.sql) preserve the earlier analysis. Trip amount is the
+Figures are backed by the [full-year reconciliation report](docs/guides/m1.9-2024-completion.md).
+The [five-month analytics review](docs/guides/m1.7-analytics-review.md) and
+[executed SQL evidence](docs/sql/m1.7-analytics-review.sql) preserve the earlier analysis. Trip amount is the
 source `total_amount`, not company profit. This project demonstrates implemented
 local engineering workflows; it does not claim production deployment experience.
 
@@ -77,9 +77,9 @@ records operations; Gold shares source locks without introducing another ledger.
   credentials, manual scheduling, zero automatic retries and documented recovery.
   The scheduler's Docker socket is an explicit local-development trust boundary.
 
-See the [end-to-end runbook](docs/m1.6.6-airflow-end-to-end.md),
-[publication contracts](docs/m1.6-postgres-coordinator.md) and
-[Silver safeguards](docs/m1.4-silver-safeguards.md).
+See the [end-to-end runbook](docs/guides/m1.6.6-airflow-end-to-end.md),
+[publication contracts](docs/guides/m1.6-postgres-coordinator.md) and
+[Silver safeguards](docs/guides/m1.4-silver-safeguards.md).
 
 ## Two quality definitions, one retained source population
 
@@ -113,8 +113,8 @@ the labelled in-month quality trend deliberately excludes out-of-month dates.
 
 These are descriptive findings, not causal explanations or statistical-significance
 claims. Monthly values and reconciliation are in the
-[full-year report](docs/m1.9-2024-completion.md); calendar-demand and exclusion-rate
-calculations have [independent SQL evidence](docs/m1.9.1-dashboard-validation.sql).
+[full-year report](docs/guides/m1.9-2024-completion.md); calendar-demand and exclusion-rate
+calculations have [independent SQL evidence](docs/sql/m1.9.1-dashboard-validation.sql).
 
 ## Metabase dashboard
 
@@ -173,9 +173,9 @@ python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 ```
 
-Follow the documented [Airflow/bootstrap setup](docs/m1.6-airflow.md),
-[PostgreSQL provisioning](docs/m1.6-postgres-provisioning.md) and
-[restricted-account configuration](docs/m1.6.2c-processing-account-setup.md).
+Follow the documented [Airflow/bootstrap setup](docs/guides/m1.6-airflow.md),
+[PostgreSQL provisioning](docs/guides/m1.6-postgres-provisioning.md) and
+[restricted-account configuration](docs/guides/m1.6.2c-processing-account-setup.md).
 These include explicit initialization/activation boundaries; the example environment
 starts with publication processing disabled. Historical milestone reports record
 their state at the time; the current processing workflow is the end-to-end runbook.
@@ -191,9 +191,9 @@ docker compose up -d --no-deps --no-recreate metabase-postgres metabase
 Local UIs: [Airflow](http://localhost:8080) and
 [Metabase dashboard](http://localhost:3000/dashboard/2); these are local addresses,
 not public demo links. Use the Airflow UI for preparation and separately approved
-processing as described in the [current runbook](docs/m1.6.6-airflow-end-to-end.md).
+processing as described in the [current runbook](docs/guides/m1.6.6-airflow-end-to-end.md).
 Keep the DAG paused outside manual runs. After rebuilding the runner, use the
-[one-command image update](docs/m1.6.7-runner-image-updates.md) while the DAG is idle:
+[one-command image update](docs/guides/m1.6.7-runner-image-updates.md) while the DAG is idle:
 
 ```sh
 ./scripts/rebuild-publication-runner.py
@@ -201,11 +201,11 @@ Keep the DAG paused outside manual runs. After rebuilding the runner, use the
 
 ## Documentation and limits
 
-- [Five-month KPI review](docs/m1.7-analytics-review.md) and [SQL evidence](docs/m1.7-analytics-review.sql)
-- [Airflow preparation, processing and recovery](docs/m1.6.6-airflow-end-to-end.md)
-- [Gold business models](docs/m1.5-gold.md) and [quality analytics](docs/m1.5-quality-analytics.md)
-- [Metabase setup, filter scopes and persistence](docs/metabase.md)
-- [Metadata-only ClickHouse MCP](docs/clickhouse-mcp.md)
+- [Five-month KPI review](docs/guides/m1.7-analytics-review.md) and [SQL evidence](docs/sql/m1.7-analytics-review.sql)
+- [Airflow preparation, processing and recovery](docs/guides/m1.6.6-airflow-end-to-end.md)
+- [Gold business models](docs/guides/m1.5-gold.md) and [quality analytics](docs/guides/m1.5-quality-analytics.md)
+- [Metabase setup, filter scopes and persistence](docs/guides/metabase.md)
+- [Metadata-only ClickHouse MCP](docs/guides/clickhouse-mcp.md)
 - [Focused runtime tests](tests/test_airflow_pipeline.py) and [Gold reconciliation tests](tests/test_gold_pipeline.py)
 
 Gold model updates are not one transaction across all aggregates. Empty eligible

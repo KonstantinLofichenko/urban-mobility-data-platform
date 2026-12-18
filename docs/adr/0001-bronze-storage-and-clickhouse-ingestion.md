@@ -151,7 +151,7 @@ Reporting-month identity is independent of physical SHA-256 file identity and
 pickup timestamps. The v2 schema partitions by `toYYYYMM(source_month)` and keeps
 original sorting keys and source types. Dataset manifests explicitly enumerate
 files and original ordinal ranges; one approved integer version replaces a whole
-month. See [implementation, recovery and remaining acceptance work](../m1.2-publication.md).
+month. See [implementation, recovery and remaining acceptance work](../guides/m1.2-publication.md).
 This remains Proposed pending live validation and controlled migration review.
 
 ### Completed offline implementation follow-up

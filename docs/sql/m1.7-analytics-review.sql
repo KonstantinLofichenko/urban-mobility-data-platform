@@ -1,4 +1,4 @@
--- Executed read-only evidence for docs/m1.7-analytics-review.md; 2026-12-17.
+-- Executed read-only evidence for docs/guides/m1.7-analytics-review.md; 2026-12-17.
 -- Q1-Q3/Q5-Q12: existing BI reader. Q4: existing processing reader.
 
 -- Q1_monthly_kpis
