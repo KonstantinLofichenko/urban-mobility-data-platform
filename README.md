@@ -83,6 +83,20 @@ See the [end-to-end runbook](docs/guides/m1.6.6-airflow-end-to-end.md),
 [publication contracts](docs/guides/m1.6-postgres-coordinator.md) and
 [Silver safeguards](docs/guides/m1.4-silver-safeguards.md).
 
+## ClickHouse performance case study
+
+Gold pre-aggregation was **3.7×–9.3× faster** than Silver for the measured monthly
+and annual totals, and **6.0× faster** for May JFK pickups. A separate physical
+projection on an isolated May copy improved a trip-level query from **17 ms to
+6 ms (2.83×)**, with **94.3% fewer rows scanned** and **6.69% additional storage**.
+These are local measurements, not production latency guarantees. Gold stores
+aggregates; the projection keeps selected trip-level columns in another sort order.
+It was **not deployed to production Silver**: the existing dashboard already uses Gold.
+
+See the [English optimization report](docs/performance/clickhouse-optimization.md),
+[Russian report](docs/performance/clickhouse-optimization.ru.md) and shared
+[SQL examples](docs/sql/m2.0-clickhouse-readonly.sql).
+
 ## Two quality definitions, one retained source population
 
 Silver retains **every source trip** and eight quality flags: invalid duration,
